@@ -1,0 +1,1392 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { Avatar, MessageRow, RoomButton } from "@/components/chat/chat-shell";
+import { Logo } from "@/components/brand/logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
+import {
+  BellIcon,
+  ChevronDownIcon,
+  ClipIcon,
+  CloseIcon,
+  HashIcon,
+  LogOutIcon,
+  MicIcon,
+  PinIcon,
+  PlusIcon,
+  SearchIcon,
+  SendIcon,
+  SmileIcon,
+} from "@/components/ui/icons";
+import { createClient } from "@/lib/supabase/client";
+import type { Member, Message } from "@/lib/chat-data";
+import type { LiveData } from "@/lib/live-types";
+
+const EMOJIS = ["🔥", "😭", "🤝", "👀", "💀", "🍳"];
+
+const EMPTY_MESSAGES: Message[] = [];
+
+function nowTime() {
+  return new Date().toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function Modal({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="animate-pop w-full max-w-md rounded-3xl border border-line bg-panel p-6 shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+          >
+            <CloseIcon width={16} height={16} />
+          </button>
+        </div>
+        <div className="mt-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="font-mono text-xs uppercase tracking-wider text-muted">
+        {label}
+      </span>
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-11 rounded-xl border border-line bg-canvas-elev px-3 text-sm outline-none transition-colors placeholder:text-muted focus:border-accent"
+      />
+    </label>
+  );
+}
+
+export function LiveChat({
+  live,
+  initialRoomId,
+}: {
+  live: LiveData;
+  initialRoomId?: string;
+}) {
+  const router = useRouter();
+  const firstRoom =
+    (initialRoomId && live.rooms.find((r) => r.id === initialRoomId)?.id) ||
+    live.rooms[0]?.id ||
+    "";
+
+  const [activeId, setActiveId] = useState(firstRoom);
+  const [messagesByRoom, setMessagesByRoom] = useState(live.messagesByRoom);
+  const [unread, setUnread] = useState<Record<string, number>>(() =>
+    Object.fromEntries(live.rooms.map((r) => [r.id, r.unread ?? 0])),
+  );
+  const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [editing, setEditing] = useState<Message | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [mutedByRoom, setMutedByRoom] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(live.rooms.map((r) => [r.id, r.muted ?? false])),
+  );
+  const [blocked, setBlocked] = useState<string[]>(live.blockedIds);
+  const [gifOpen, setGifOpen] = useState(false);
+  const [gifQuery, setGifQuery] = useState("");
+  const [gifs, setGifs] = useState<{ id: string; url: string; preview: string }[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [onlineIds, setOnlineIds] = useState<Set<string>>(
+    () => new Set([live.userId]),
+  );
+  const [typers, setTypers] = useState<string[]>([]);
+  const [sendError, setSendError] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newTopic, setNewTopic] = useState("");
+  const [invite, setInvite] = useState<{ link: string; roomId: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const typingChannel = useRef<RealtimeChannel | null>(null);
+  const lastTypingAt = useRef(0);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const recordedChunks = useRef<Blob[]>([]);
+  const recTimer = useRef<number | null>(null);
+  const recStream = useRef<MediaStream | null>(null);
+
+  function goToRoom(id: string) {
+    router.push(`/app?room=${id}`);
+    router.refresh();
+  }
+
+  const activeRoom = live.rooms.find((r) => r.id === activeId) ?? live.rooms[0];
+  const messages = messagesByRoom[activeId] ?? EMPTY_MESSAGES;
+  const myRole = live.myRoles[activeId] ?? "member";
+  const muted = mutedByRoom[activeId] ?? false;
+
+  const visibleMessages = useMemo(() => {
+    const blockedSet = new Set(blocked);
+    const list = messages.filter((m) => !blockedSet.has(m.senderId ?? ""));
+    if (!query.trim()) return list;
+    const q = query.toLowerCase();
+    return list.filter(
+      (m) =>
+        m.body?.toLowerCase().includes(q) || m.author.toLowerCase().includes(q),
+    );
+  }, [messages, query, blocked]);
+
+  const memberNames = useMemo(() => {
+    const map = new Map<string, string>();
+    map.set(live.userId, live.profile.name);
+    for (const list of Object.values(live.membersByRoom)) {
+      for (const m of list) map.set(m.id, m.name);
+    }
+    return map;
+  }, [live]);
+
+  const reloadRoom = useCallback(async (id: string) => {
+    const res = await fetch(
+      `/api/messages?conversation_id=${encodeURIComponent(id)}`,
+    );
+    if (!res.ok) return;
+    const json = (await res.json()) as { messages: Message[] };
+    setMessagesByRoom((prev) => ({ ...prev, [id]: json.messages }));
+  }, []);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("yapping:room-events")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "messages" },
+        (payload) => {
+          const row = payload.new as {
+            conversation_id?: string;
+            sender_id?: string;
+            body?: string | null;
+          };
+          const old = payload.old as { conversation_id?: string };
+          const cid = row?.conversation_id ?? old?.conversation_id;
+          if (!cid) return;
+          void reloadRoom(cid);
+          if (payload.eventType !== "INSERT" || row.sender_id === live.userId) {
+            return;
+          }
+          if (cid !== activeId) {
+            setUnread((prev) => ({ ...prev, [cid]: (prev[cid] ?? 0) + 1 }));
+          }
+          const senderName = memberNames.get(row.sender_id ?? "") ?? "member";
+          const mentioned = Boolean(
+            row.body?.includes(`@${live.profile.name}`),
+          );
+          const shouldNotify =
+            mentioned || (!muted && (document.hidden || cid !== activeId));
+          if (
+            shouldNotify &&
+            typeof Notification !== "undefined" &&
+            Notification.permission === "granted"
+          ) {
+            new Notification(
+              mentioned
+                ? `Kamu di-mention ${senderName}`
+                : `${senderName} ngirim pesan`,
+              { body: row.body ?? "Lampiran", tag: cid },
+            );
+          }
+        },
+      )
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [activeId, reloadRoom, memberNames, muted, live.userId, live.profile.name]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase.channel(`typing:${activeId}`);
+    channel.on("broadcast", { event: "typing" }, ({ payload }) => {
+      const name = (payload as { name?: string }).name;
+      if (!name || name === live.profile.name) return;
+      setTypers((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      window.setTimeout(() => {
+        setTypers((prev) => prev.filter((n) => n !== name));
+      }, 2500);
+    });
+    channel.subscribe();
+    typingChannel.current = channel;
+    return () => {
+      typingChannel.current = null;
+      setTypers([]);
+      void supabase.removeChannel(channel);
+    };
+  }, [activeId, live.profile.name]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase.channel("yapping:online", {
+      config: { presence: { key: live.userId } },
+    });
+    channel.on("presence", { event: "sync" }, () => {
+      setOnlineIds(new Set(Object.keys(channel.presenceState())));
+    });
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED") {
+        void channel.track({ online_at: new Date().toISOString() });
+      }
+    });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [live.userId]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [activeId, messages.length]);
+
+  if (!activeRoom) {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center gap-2 bg-canvas text-center">
+        <p className="text-sm font-semibold">Belum ada room</p>
+        <p className="text-xs text-muted">Bikin room dulu buat mulai ngobrol.</p>
+      </div>
+    );
+  }
+
+  const channelRooms = live.rooms.filter((r) => r.kind === "channel");
+  const dmRooms = live.rooms.filter((r) => r.kind === "dm");
+
+  const roomMembers: Member[] = (live.membersByRoom[activeId] ?? []).map((m) => ({
+    ...m,
+    status: onlineIds.has(m.id) ? "online" : "offline",
+  }));
+  const onlineMembers = roomMembers.filter((m) => m.status === "online");
+  const otherMembers = roomMembers.filter((m) => m.status !== "online");
+
+  const mentionMatch = draft.match(/@([\w.-]*)$/);
+  const mentionSuggestions = mentionMatch
+    ? roomMembers
+        .filter(
+          (m) =>
+            m.id !== live.userId &&
+            m.name.toLowerCase().startsWith(mentionMatch[1].toLowerCase()),
+        )
+        .slice(0, 5)
+    : [];
+
+  function selectRoom(id: string) {
+    setActiveId(id);
+    setQuery("");
+    setReplyTo(null);
+    setEditing(null);
+    setMenuFor(null);
+    setUnread((prev) => ({ ...prev, [id]: 0 }));
+    const supabase = createClient();
+    void supabase
+      .from("conversation_members")
+      .update({ last_read_at: new Date().toISOString() })
+      .eq("conversation_id", id)
+      .eq("user_id", live.userId);
+  }
+
+  async function send() {
+    const text = draft.trim();
+    if (!text) return;
+    setSendError("");
+    const supabase = createClient();
+
+    if (editing) {
+      const { error } = await supabase
+        .from("messages")
+        .update({ body: text, edited_at: new Date().toISOString() })
+        .eq("id", editing.id);
+      if (error) {
+        setSendError("Gagal nyimpen edit. Coba lagi ya.");
+        return;
+      }
+      setEditing(null);
+      setDraft("");
+      await reloadRoom(activeId);
+      return;
+    }
+
+    const reply = replyTo;
+    const optimistic: Message = {
+      id: `optimistic-${crypto.randomUUID()}`,
+      author: live.profile.name,
+      color: live.profile.color,
+      mine: true,
+      time: nowTime(),
+      body: text,
+      reply: reply
+        ? { author: reply.author, body: reply.body ?? "lampiran" }
+        : undefined,
+    };
+    setMessagesByRoom((prev) => ({
+      ...prev,
+      [activeId]: [...(prev[activeId] ?? []), optimistic],
+    }));
+    setDraft("");
+    setReplyTo(null);
+    setEmojiOpen(false);
+
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: activeId,
+      sender_id: live.userId,
+      body: text,
+      reply_to: reply?.id ?? null,
+    });
+    if (error) {
+      setSendError(
+        error.message.includes("terlalu cepat")
+          ? "Sante dulu, kamu kirim pesan terlalu cepat."
+          : "Pesan gagal dikirim. Coba lagi ya.",
+      );
+      setMessagesByRoom((prev) => ({
+        ...prev,
+        [activeId]: (prev[activeId] ?? []).filter((m) => m.id !== optimistic.id),
+      }));
+      return;
+    }
+    await reloadRoom(activeId);
+  }
+
+  async function toggleMute() {
+    const next = !muted;
+    setMutedByRoom((prev) => ({ ...prev, [activeId]: next }));
+    if (
+      !next &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "default"
+    ) {
+      void Notification.requestPermission();
+    }
+    await createClient()
+      .from("conversation_members")
+      .update({ muted: next })
+      .eq("conversation_id", activeId)
+      .eq("user_id", live.userId);
+  }
+
+  async function toggleBlock(memberId: string) {
+    const supabase = createClient();
+    if (blocked.includes(memberId)) {
+      await supabase
+        .from("blocks")
+        .delete()
+        .eq("blocker_id", live.userId)
+        .eq("blocked_id", memberId);
+      setBlocked((prev) => prev.filter((id) => id !== memberId));
+    } else {
+      await supabase
+        .from("blocks")
+        .insert({ blocker_id: live.userId, blocked_id: memberId });
+      setBlocked((prev) => [...prev, memberId]);
+    }
+    setMenuFor(null);
+  }
+
+  async function startRecording() {
+    setSendError("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      recordedChunks.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunks.current.push(e.data);
+      };
+      rec.start();
+      recorder.current = rec;
+      recStream.current = stream;
+      setRecording(true);
+      setRecSeconds(0);
+      recTimer.current = window.setInterval(() => setRecSeconds((n) => n + 1), 1000);
+    } catch {
+      setSendError("Mic nggak bisa diakses. Cek izin browser.");
+    }
+  }
+
+  async function stopRecording(sendIt: boolean) {
+    const rec = recorder.current;
+    if (!rec) return;
+    if (recTimer.current) {
+      window.clearInterval(recTimer.current);
+      recTimer.current = null;
+    }
+    const seconds = recSeconds;
+    recorder.current = null;
+    setRecording(false);
+
+    const done = new Promise<void>((resolve) => {
+      rec.addEventListener("stop", () => resolve(), { once: true });
+    });
+    rec.stop();
+    await done;
+    recStream.current?.getTracks().forEach((t) => t.stop());
+    recStream.current = null;
+
+    if (!sendIt) return;
+    const blob = new Blob(recordedChunks.current, {
+      type: rec.mimeType || "audio/webm",
+    });
+    if (blob.size === 0) return;
+
+    const supabase = createClient();
+    const path = `${activeId}/${crypto.randomUUID()}-voice.webm`;
+    const { error } = await supabase.storage
+      .from("attachments")
+      .upload(path, blob, { contentType: blob.type });
+    if (error) {
+      setSendError("Voice note gagal diupload.");
+      return;
+    }
+    const { error: insertError } = await supabase.from("messages").insert({
+      conversation_id: activeId,
+      sender_id: live.userId,
+      attachment_path: path,
+      attachment_kind: "voice",
+      attachment_meta: {
+        duration: `0:${String(seconds).padStart(2, "0")}`,
+        name: "voice-note.webm",
+        meta: "Voice note",
+      },
+    });
+    if (insertError) {
+      setSendError("Voice note gagal dikirim.");
+      return;
+    }
+    await reloadRoom(activeId);
+  }
+
+  async function searchGifs(q: string) {
+    const key = process.env.NEXT_PUBLIC_GIPHY_API_KEY;
+    if (!key) return;
+    const res = await fetch(
+      `https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${encodeURIComponent(q)}&limit=8&rating=pg`,
+    );
+    if (!res.ok) return;
+    const json = (await res.json()) as {
+      data?: {
+        id: string;
+        images: { original: { url: string }; fixed_height: { url: string } };
+      }[];
+    };
+    setGifs(
+      (json.data ?? []).map((g) => ({
+        id: g.id,
+        url: g.images.original.url,
+        preview: g.images.fixed_height.url,
+      })),
+    );
+  }
+
+  async function sendGif(url: string) {
+    await createClient().from("messages").insert({
+      conversation_id: activeId,
+      sender_id: live.userId,
+      body: url,
+    });
+    setGifOpen(false);
+    await reloadRoom(activeId);
+  }
+
+  async function react(messageId: string, emoji: string) {
+    if (messageId.startsWith("optimistic-")) return;
+    const supabase = createClient();
+    const { error } = await supabase.from("reactions").upsert(
+      { message_id: messageId, user_id: live.userId, emoji },
+      { onConflict: "message_id,user_id,emoji", ignoreDuplicates: true },
+    );
+    if (!error) await reloadRoom(activeId);
+  }
+
+  async function attach(file: File) {
+    setSendError("");
+    const supabase = createClient();
+    const path = `${activeId}/${crypto.randomUUID()}-${file.name}`;
+    const { error: uploadError } = await supabase.storage
+      .from("attachments")
+      .upload(path, file);
+    if (uploadError) {
+      setSendError("Upload gagal. Coba lagi.");
+      return;
+    }
+    const ext = file.name.split(".").pop()?.toUpperCase() ?? "FILE";
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: activeId,
+      sender_id: live.userId,
+      attachment_path: path,
+      attachment_kind: file.type.startsWith("image/") ? "image" : "file",
+      attachment_meta: {
+        name: file.name,
+        meta: `${(file.size / 1024 / 1024).toFixed(1)} MB · ${ext}`,
+      },
+    });
+    if (!error) await reloadRoom(activeId);
+  }
+
+  async function logout() {
+    await createClient().auth.signOut();
+    router.push("/");
+    router.refresh();
+  }
+
+  function onDraftChange(value: string) {
+    setDraft(value);
+    const now = Date.now();
+    if (value.trim() && now - lastTypingAt.current > 1500) {
+      lastTypingAt.current = now;
+      void typingChannel.current?.send({
+        type: "broadcast",
+        event: "typing",
+        payload: { name: live.profile.name },
+      });
+    }
+  }
+
+  async function makeInvite(roomId: string): Promise<string | null> {
+    const code = crypto.randomUUID().replaceAll("-", "").slice(0, 10);
+    const { error } = await createClient().from("invites").insert({
+      code,
+      conversation_id: roomId,
+      created_by: live.userId,
+    });
+    return error ? null : `${window.location.origin}/join/${code}`;
+  }
+
+  async function createGroup(e: React.FormEvent) {
+    e.preventDefault();
+    const name = newName.trim();
+    if (name.length < 2 || busy) return;
+    setBusy(true);
+    setSendError("");
+    const { data, error } = await createClient().rpc("create_conversation", {
+      p_kind: "group",
+      p_name: name,
+      p_topic: newTopic.trim(),
+      p_member_ids: [],
+    });
+    setBusy(false);
+    if (error || !data) {
+      setSendError("Gagal bikin room. Coba lagi.");
+      return;
+    }
+    const roomId = data as string;
+    setCreateOpen(false);
+    setNewName("");
+    setNewTopic("");
+    const link = await makeInvite(roomId);
+    if (link) {
+      setCopied(false);
+      setInvite({ link, roomId });
+    } else {
+      goToRoom(roomId);
+    }
+  }
+
+  async function startDm(otherId: string) {
+    const { data } = await createClient().rpc("create_conversation", {
+      p_kind: "dm",
+      p_name: null,
+      p_topic: null,
+      p_member_ids: [otherId],
+    });
+    if (data) goToRoom(data as string);
+  }
+
+  async function setRole(memberId: string, role: "admin" | "member") {
+    await createClient()
+      .from("conversation_members")
+      .update({ role })
+      .eq("conversation_id", activeId)
+      .eq("user_id", memberId);
+    setMenuFor(null);
+    router.refresh();
+  }
+
+  async function kick(memberId: string) {
+    await createClient()
+      .from("conversation_members")
+      .delete()
+      .eq("conversation_id", activeId)
+      .eq("user_id", memberId);
+    setMenuFor(null);
+    router.refresh();
+  }
+
+  async function leaveRoom() {
+    await createClient()
+      .from("conversation_members")
+      .delete()
+      .eq("conversation_id", activeId)
+      .eq("user_id", live.userId);
+    router.push("/app");
+    router.refresh();
+  }
+
+  async function openInvite() {
+    const link = await makeInvite(activeId);
+    if (link) {
+      setCopied(false);
+      setInvite({ link, roomId: activeId });
+    } else {
+      setSendError("Gagal bikin invite. Cuma admin yang bisa.");
+    }
+  }
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-canvas text-ink">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-canvas-elev md:flex">
+        <div className="flex h-14 items-center justify-between border-b border-line px-4">
+          <Logo />
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            aria-label="Bikin room baru"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-ink"
+          >
+            <PlusIcon width={16} height={16} />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Room">
+          <p className="px-2.5 pb-1.5 font-mono text-xs uppercase tracking-wider text-muted">
+            Ruang
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {channelRooms.map((room) => (
+              <RoomButton
+                key={room.id}
+                room={room}
+                active={room.id === activeId}
+                unread={unread[room.id] ?? 0}
+                onClick={() => selectRoom(room.id)}
+              />
+            ))}
+          </div>
+
+          {dmRooms.length > 0 ? (
+            <>
+              <p className="px-2.5 pb-1.5 pt-5 font-mono text-xs uppercase tracking-wider text-muted">
+                DM
+              </p>
+              <div className="flex flex-col gap-0.5">
+                {dmRooms.map((room) => (
+                  <RoomButton
+                    key={room.id}
+                    room={room}
+                    active={room.id === activeId}
+                    unread={unread[room.id] ?? 0}
+                    onClick={() => selectRoom(room.id)}
+                  />
+                ))}
+              </div>
+            </>
+          ) : null}
+        </nav>
+
+        <div className="flex items-center gap-2 border-t border-line p-3">
+          <Avatar
+            name={live.profile.name}
+            color={live.profile.color}
+            status="online"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold">{live.profile.name}</p>
+            <p className="truncate font-mono text-xs text-muted">online</p>
+          </div>
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Keluar dari akun"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-danger"
+          >
+            <LogOutIcon width={17} height={17} />
+          </button>
+        </div>
+      </aside>
+
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            {activeRoom.kind === "channel" ? (
+              <HashIcon width={18} height={18} className="shrink-0 text-muted" />
+            ) : (
+              <Avatar
+                name={activeRoom.name}
+                color={activeRoom.color ?? "#555"}
+                size="sm"
+              />
+            )}
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{activeRoom.name}</p>
+              {activeRoom.topic ? (
+                <p className="hidden truncate text-xs text-muted sm:block">
+                  {activeRoom.topic}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-muted">
+            <button
+              type="button"
+              onClick={() => setSearchOpen((s) => !s)}
+              aria-label="Cari pesan"
+              aria-expanded={searchOpen}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink ${searchOpen ? "bg-panel-2 text-ink" : ""}`}
+            >
+              <SearchIcon width={17} height={17} />
+            </button>
+            {activeRoom.kind === "channel" ? (
+              <button
+                type="button"
+                onClick={() => setPinnedOpen((p) => !p)}
+                aria-label="Pesan tersemat"
+                aria-expanded={pinnedOpen}
+                className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink ${pinnedOpen ? "bg-panel-2 text-ink" : ""}`}
+              >
+                <PinIcon width={17} height={17} />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void toggleMute()}
+              aria-label={muted ? "Bunyikan notifikasi" : "Bisukan notifikasi"}
+              aria-pressed={muted}
+              className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink ${muted ? "text-danger" : ""}`}
+            >
+              <BellIcon width={17} height={17} />
+            </button>
+          </div>
+        </header>
+
+        {searchOpen ? (
+          <div className="flex items-center gap-2 border-b border-line px-4 py-2">
+            <SearchIcon width={15} height={15} className="text-muted" />
+            <input
+              autoFocus
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={`Cari di ${activeRoom.name}...`}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+            />
+            <span className="font-mono text-xs text-muted">
+              {visibleMessages.length} hasil
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen(false);
+                setQuery("");
+              }}
+              aria-label="Tutup pencarian"
+              className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+            >
+              <CloseIcon width={13} height={13} />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2 md:hidden">
+          {live.rooms.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              onClick={() => selectRoom(room.id)}
+              className={`shrink-0 rounded-full px-3 py-1 text-xs ${
+                room.id === activeId
+                  ? "bg-accent text-accent-ink"
+                  : "bg-panel-2 text-muted"
+              }`}
+            >
+              {room.kind === "channel" ? `#${room.name}` : room.name}
+            </button>
+          ))}
+        </div>
+
+        {pinnedOpen && activeRoom.kind === "channel" ? (
+          <div className="flex items-center gap-2 border-b border-line bg-accent-soft/50 px-4 py-1.5 text-xs text-accent">
+            <PinIcon width={13} height={13} />
+            <span className="font-semibold">aturan room</span>
+            <span className="truncate text-muted">
+              no repost dari instagram, no serius
+            </span>
+            <button
+              type="button"
+              onClick={() => setPinnedOpen(false)}
+              aria-label="Tutup pesan tersemat"
+              className="ml-auto flex h-5 w-5 items-center justify-center rounded-full text-muted hover:bg-panel-2"
+            >
+              <CloseIcon width={11} height={11} />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex-1 overflow-y-auto py-3">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <span className="h-px flex-1 bg-line" />
+            <span className="font-mono text-xs uppercase tracking-wider text-muted">
+              Hari ini
+            </span>
+            <span className="h-px flex-1 bg-line" />
+          </div>
+
+          {visibleMessages.length === 0 ? (
+            <div className="animate-pop flex flex-col items-center gap-2 px-6 py-16 text-center">
+              <HashIcon width={22} height={22} className="text-muted" />
+              <p className="text-sm font-semibold">
+                {query ? "Belum ada yang cocok" : "Room ini masih sunyi"}
+              </p>
+              <p className="max-w-xs text-xs leading-relaxed text-muted">
+                {query
+                  ? "Coba kata kunci lain, atau kirim pesan pertama di room ini."
+                  : `Belum ada pesan di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}. Kirim yang pertama dan ramein.`}
+              </p>
+            </div>
+          ) : (
+            visibleMessages.map((m) => (
+              <MessageRow
+                key={m.id}
+                message={m}
+                read={
+                  m.mine
+                    ? Boolean(
+                        m.createdAt &&
+                          live.readAtByRoom[activeId] &&
+                          live.readAtByRoom[activeId] > m.createdAt,
+                      )
+                    : undefined
+                }
+                onReact={(emoji) => void react(m.id, emoji)}
+                onReply={() => {
+                  setEditing(null);
+                  setReplyTo(m);
+                }}
+                onEdit={
+                  m.mine && !m.id.startsWith("optimistic-")
+                    ? () => {
+                        setEditing(m);
+                        setReplyTo(null);
+                        setDraft(m.body ?? "");
+                      }
+                    : undefined
+                }
+                onDelete={
+                  m.mine && !m.id.startsWith("optimistic-")
+                    ? () => {
+                        if (!window.confirm("Hapus pesan ini?")) return;
+                        void (async () => {
+                          await createClient()
+                            .from("messages")
+                            .update({ deleted_at: new Date().toISOString() })
+                            .eq("id", m.id);
+                          await reloadRoom(activeId);
+                        })();
+                      }
+                    : undefined
+                }
+              />
+            ))
+          )}
+
+          {typers.length > 0 ? (
+            <div className="flex items-center gap-2 px-4 py-1 text-xs text-muted">
+              <span className="flex gap-0.5" aria-hidden="true">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="typing-dot h-1.5 w-1.5 rounded-full bg-muted"
+                    style={{ animationDelay: `${i * 150}ms` }}
+                  />
+                ))}
+              </span>
+              {typers.join(", ")} lagi ngetik
+            </div>
+          ) : null}
+          <div ref={endRef} />
+        </div>
+
+        <div className="shrink-0 border-t border-line p-3">
+          {sendError ? (
+            <p className="mb-2 text-xs text-danger">{sendError}</p>
+          ) : null}
+
+          {recording ? (
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-1.5 text-xs">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-danger" />
+              Merekam 0:{String(recSeconds).padStart(2, "0")}
+              <button
+                type="button"
+                onClick={() => void stopRecording(false)}
+                className="ml-auto text-muted hover:text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => void stopRecording(true)}
+                className="rounded-full bg-accent px-2.5 py-0.5 font-semibold text-accent-ink"
+              >
+                Kirim
+              </button>
+            </div>
+          ) : null}
+
+          {replyTo || editing ? (
+            <div className="mb-2 flex items-center gap-2 rounded-xl border border-line bg-accent-soft px-3 py-1.5 text-xs">
+              <ReplyIconMini />
+              <span className="font-semibold">
+                {editing ? "Edit pesan" : replyTo?.author}
+              </span>
+              <span className="truncate text-muted">
+                {(editing ?? replyTo)?.body ?? "lampiran"}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplyTo(null);
+                  setEditing(null);
+                  if (editing) setDraft("");
+                }}
+                aria-label="Batal"
+                className="ml-auto text-muted hover:text-ink"
+              >
+                <CloseIcon width={12} height={12} />
+              </button>
+            </div>
+          ) : null}
+
+          {gifOpen ? (
+            <div className="mb-2 rounded-xl border border-line bg-canvas-elev p-2">
+              {process.env.NEXT_PUBLIC_GIPHY_API_KEY ? (
+                <>
+                  <input
+                    value={gifQuery}
+                    onChange={(e) => setGifQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void searchGifs(gifQuery);
+                      }
+                    }}
+                    placeholder="Cari GIF, tekan Enter..."
+                    className="h-8 w-full rounded-lg border border-line bg-canvas px-2 text-xs outline-none focus:border-accent"
+                  />
+                  <div className="mt-2 grid grid-cols-4 gap-1">
+                    {gifs.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => void sendGif(g.url)}
+                        aria-label="Kirim GIF"
+                        className="overflow-hidden rounded-md"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={g.preview} alt="" className="h-16 w-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="px-1 py-1 text-xs leading-relaxed text-muted">
+                  GIF butuh{" "}
+                  <span className="font-mono">NEXT_PUBLIC_GIPHY_API_KEY</span> di
+                  .env.local. Isi key-nya terus restart dev server.
+                </p>
+              )}
+            </div>
+          ) : null}
+
+          {mentionSuggestions.length > 0 ? (
+            <div className="mb-2 flex flex-wrap gap-1 rounded-xl border border-line bg-canvas-elev p-2">
+              {mentionSuggestions.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() =>
+                    setDraft((d) => d.replace(/@[\w.-]*$/, `@${m.name} `))
+                  }
+                  className="rounded-full bg-panel-2 px-2.5 py-1 text-xs hover:text-accent"
+                >
+                  @{m.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {emojiOpen ? (
+            <div className="mb-2 flex items-center gap-1 rounded-xl border border-line bg-canvas-elev px-2 py-1.5">
+              {EMOJIS.map((e) => (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => setDraft((d) => d + e)}
+                  className="flex h-7 w-7 items-center justify-center rounded-full text-base hover:bg-panel-2"
+                  aria-label={`Tambah emoji ${e}`}
+                >
+                  {e}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="flex items-end gap-1.5 rounded-2xl border border-line bg-canvas-elev px-3 py-2 focus-within:border-accent/60">
+            <input
+              ref={fileRef}
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void attach(file);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              aria-label="Lampirkan file"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+            >
+              <ClipIcon width={17} height={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setEmojiOpen((e) => !e)}
+              aria-label="Pilih emoji"
+              aria-expanded={emojiOpen}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink ${emojiOpen ? "text-accent" : "text-muted"}`}
+            >
+              <SmileIcon width={17} height={17} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setGifOpen((g) => !g)}
+              aria-label="GIF"
+              aria-expanded={gifOpen}
+              className={`flex h-7 shrink-0 items-center rounded-full px-1.5 font-mono text-[11px] font-bold hover:bg-panel-2 hover:text-ink ${gifOpen ? "text-accent" : "text-muted"}`}
+            >
+              GIF
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                recording ? void stopRecording(true) : void startRecording()
+              }
+              aria-label={recording ? "Stop dan kirim voice note" : "Rekam voice note"}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 ${recording ? "text-danger" : "text-muted hover:text-ink"}`}
+            >
+              <MicIcon width={17} height={17} />
+            </button>
+            <textarea
+              rows={1}
+              value={draft}
+              onChange={(e) => onDraftChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder={
+                editing
+                  ? "Edit pesan..."
+                  : `Ketik sesuatu di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}...`
+              }
+              className="max-h-24 flex-1 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted"
+            />
+            <button
+              type="button"
+              onClick={() => void send()}
+              disabled={!draft.trim()}
+              aria-label="Kirim pesan"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40"
+            >
+              <SendIcon width={15} height={15} />
+            </button>
+          </div>
+          <p className="mt-1.5 px-1 font-mono text-xs text-muted">
+            Enter buat kirim · Shift+Enter baris baru
+          </p>
+        </div>
+      </main>
+
+      <aside className="hidden w-56 shrink-0 flex-col border-l border-line bg-canvas-elev lg:flex">
+        <div className="flex h-14 items-center justify-between border-b border-line px-4">
+          <span className="font-mono text-xs uppercase tracking-wider text-muted">
+            Member · {roomMembers.length}
+          </span>
+          <div className="flex items-center gap-1 text-muted">
+            {myRole === "admin" ? (
+              <button
+                type="button"
+                onClick={() => void openInvite()}
+                aria-label="Undang member"
+                className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink"
+              >
+                <PlusIcon width={14} height={14} />
+              </button>
+            ) : null}
+            <ChevronDownIcon width={14} height={14} />
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 py-3">
+          <p className="px-2 pb-1 font-mono text-xs uppercase tracking-wider text-muted">
+            Online · {onlineMembers.length}
+          </p>
+          {onlineMembers.map((m) => (
+            <MemberRow
+              key={m.id}
+              member={m}
+              isMe={m.id === live.userId}
+              myRole={myRole}
+              menuOpen={menuFor === m.id}
+              onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
+              onDm={() => void startDm(m.id)}
+              onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
+              onKick={() => void kick(m.id)}
+              blocked={blocked.includes(m.id)}
+              onBlock={() => void toggleBlock(m.id)}
+            />
+          ))}
+          {otherMembers.length > 0 ? (
+            <>
+              <p className="px-2 pb-1 pt-4 font-mono text-xs uppercase tracking-wider text-muted">
+                Offline
+              </p>
+              {otherMembers.map((m) => (
+                <MemberRow
+                  key={m.id}
+                  member={m}
+                  isMe={m.id === live.userId}
+                  myRole={myRole}
+                  menuOpen={menuFor === m.id}
+                  onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                  onDm={() => void startDm(m.id)}
+                  onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
+                  onKick={() => void kick(m.id)}
+                  blocked={blocked.includes(m.id)}
+                  onBlock={() => void toggleBlock(m.id)}
+                />
+              ))}
+            </>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => void leaveRoom()}
+            className="mt-6 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-panel-2 hover:text-danger"
+          >
+            <LogOutIcon width={13} height={13} />
+            Keluar dari room ini
+          </button>
+        </div>
+      </aside>
+
+      {createOpen ? (
+        <Modal title="Bikin room baru" onClose={() => setCreateOpen(false)}>
+          <form onSubmit={createGroup} className="flex flex-col gap-4">
+            <Field
+              label="Nama room"
+              value={newName}
+              onChange={setNewName}
+              placeholder="misal: gosip-lingkaran"
+            />
+            <Field
+              label="Topik (opsional)"
+              value={newTopic}
+              onChange={setNewTopic}
+              placeholder="lagi bahas apa di sini"
+            />
+            <p className="text-xs leading-relaxed text-muted">
+              Setelah room jadi, kamu dapet link undangan buat dibagiin ke circle.
+            </p>
+            <button
+              type="submit"
+              disabled={busy || newName.trim().length < 2}
+              className="mt-1 h-11 rounded-xl bg-accent text-sm font-semibold text-accent-ink transition-[filter] hover:brightness-110 disabled:opacity-50"
+            >
+              {busy ? "Sebentar..." : "Bikin room + link undangan"}
+            </button>
+          </form>
+        </Modal>
+      ) : null}
+
+      {invite ? (
+        <Modal
+          title="Link undangan"
+          onClose={() => goToRoom(invite.roomId)}
+        >
+          <p className="text-xs leading-relaxed text-muted">
+            Share link ini ke circle kamu. Siapa aja yang buka dan login bakal
+            langsung join room.
+          </p>
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-line bg-canvas-elev px-3 py-2">
+            <span className="min-w-0 flex-1 truncate font-mono text-xs">
+              {invite.link}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(invite.link);
+                setCopied(true);
+              }}
+              className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-ink"
+            >
+              {copied ? "Tersalin" : "Salin"}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => goToRoom(invite.roomId)}
+            className="mt-4 h-10 w-full rounded-xl border border-line text-sm font-semibold hover:border-accent/50 hover:text-accent"
+          >
+            Buka room
+          </button>
+        </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+function MemberRow({
+  member,
+  isMe,
+  myRole,
+  menuOpen,
+  onMenu,
+  onDm,
+  onRole,
+  onKick,
+  blocked,
+  onBlock,
+}: {
+  member: Member;
+  isMe: boolean;
+  myRole: "admin" | "member";
+  menuOpen: boolean;
+  onMenu: () => void;
+  onDm: () => void;
+  onRole: () => void;
+  onKick: () => void;
+  blocked: boolean;
+  onBlock: () => void;
+}) {
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onMenu}
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-panel-2"
+        aria-expanded={menuOpen}
+      >
+        <Avatar name={member.name} color={member.color} status={member.status} size="sm" />
+        <span className="min-w-0 flex-1 truncate text-xs">
+          {member.name}
+          {isMe ? " (kamu)" : ""}
+        </span>
+        {member.role === "admin" ? (
+          <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase text-accent">
+            admin
+          </span>
+        ) : null}
+      </button>
+      {menuOpen ? (
+        <div className="ml-8 mt-1 flex flex-col items-start gap-0.5 rounded-lg border border-line bg-panel p-1.5">
+          {!isMe ? (
+            <button
+              type="button"
+              onClick={onDm}
+              className="w-full rounded-md px-2 py-1 text-left text-xs text-muted hover:bg-panel-2 hover:text-ink"
+            >
+              Chat DM
+            </button>
+          ) : null}
+          {myRole === "admin" && !isMe ? (
+            <>
+              <button
+                type="button"
+                onClick={onRole}
+                className="w-full rounded-md px-2 py-1 text-left text-xs text-muted hover:bg-panel-2 hover:text-ink"
+              >
+                {member.role === "admin" ? "Cabut admin" : "Jadikan admin"}
+              </button>
+              <button
+                type="button"
+                onClick={onKick}
+                className="w-full rounded-md px-2 py-1 text-left text-xs text-danger hover:bg-panel-2"
+              >
+                Keluarkan dari room
+              </button>
+            </>
+          ) : null}
+          {!isMe ? (
+            <button
+              type="button"
+              onClick={onBlock}
+              className="w-full rounded-md px-2 py-1 text-left text-xs text-muted hover:bg-panel-2 hover:text-ink"
+            >
+              {blocked ? "Buka blokir" : "Blokir user"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ReplyIconMini() {
+  return (
+    <svg
+      width={12}
+      height={12}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-accent"
+      aria-hidden="true"
+    >
+      <path d="M9 7 4 12l5 5" />
+      <path d="M4 12h9a7 7 0 0 1 7 7" />
+    </svg>
+  );
+}
