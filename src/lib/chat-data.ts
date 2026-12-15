@@ -3,6 +3,8 @@ export type Status = "online" | "idle" | "offline";
 export type Member = {
   id: string;
   name: string;
+  handle?: string;
+  avatar?: string;
   color: string;
   status: Status;
   role?: "admin" | "member";
@@ -21,6 +23,7 @@ export type Message = {
   id: string;
   author: string;
   color: string;
+  avatar?: string;
   senderId?: string;
   mine?: boolean;
   time: string;
@@ -37,9 +40,14 @@ export type Room = {
   topic: string;
   kind: "channel" | "dm";
   color?: string;
+  avatar?: string;
   status?: Status;
   unread?: number;
   muted?: boolean;
+  visibility?: "private" | "public";
+  maxMembers?: number;
+  slowMode?: number;
+  announcementOnly?: boolean;
   messages: Message[];
 };
 

@@ -7,7 +7,9 @@ Chat realtime buat DM dan grup. Ringan kayak ngobrol, rapi kayak Discord, privat
 - [x] Landing page dengan konsep ruang chat
 - [x] Ruang chat UI: room, DM, member, composer
 - [x] Supabase lokal + schema, RLS, storage, realtime
-- [x] Auth email + password, profil otomatis saat signup
+- [x] Auth email + password, konfirmasi email, profil otomatis saat signup
+- [x] Login pakai email/username, OAuth Google/GitHub, onboarding username
+- [x] Username unik + nama tampilan, rate limit login dengan hitung mundur
 - [x] Chat realtime di room publik `#umum` dengan riwayat dari database
 - [x] Kirim pesan, reaksi, reply, pencarian, lampir file
 - [x] Presence online
@@ -30,6 +32,8 @@ Chat realtime buat DM dan grup. Ringan kayak ngobrol, rapi kayak Discord, privat
 - [x] Notifikasi browser
 - [x] Reset password lewat email
 - [x] Read receipt tampil di bubble pesan
+- [x] DM lewat pencarian username
+- [x] Pengaturan grup: publik/privat, batas member, slow mode, announcement, acc join request
 
 ## V2 - backlog
 
@@ -52,8 +56,8 @@ Chat realtime buat DM dan grup. Ringan kayak ngobrol, rapi kayak Discord, privat
 ### Grup & moderasi
 - [ ] Bot dan webhook
 - [ ] Polling / voting
-- [ ] Slow mode
-- [ ] Announcement channel (read-only)
+- [x] Slow mode
+- [x] Announcement channel (read-only)
 - [ ] Moderasi: warning, timeout, ban
 
 ### Data & privasi

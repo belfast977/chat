@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo, LogoMark } from "@/components/brand/logo";
+import { Press, SlideUp, Stagger } from "@/components/motion/motion";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import {
   ArrowRightIcon,
@@ -272,7 +273,7 @@ export default function Home() {
       </header>
 
       <main className="flex-1">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-10 pt-6">
+        <Stagger className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-10 pt-6">
           <div className="flex items-center gap-3">
             <span className="h-px flex-1 bg-line" />
             <span className="font-mono text-[11px] uppercase tracking-wider text-muted">
@@ -303,19 +304,23 @@ export default function Home() {
               no drama server.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
-              <Link
-                href="/signup"
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink transition-[filter] hover:brightness-110"
-              >
-                Gaskeun, gratis
-                <ArrowRightIcon width={15} height={15} />
-              </Link>
-              <Link
-                href="/app"
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold transition-colors hover:border-accent/50 hover:text-accent"
-              >
-                Kepo dulu
-              </Link>
+              <Press>
+                <Link
+                  href="/signup"
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink transition-[filter] hover:brightness-110"
+                >
+                  Gaskeun, gratis
+                  <ArrowRightIcon width={15} height={15} />
+                </Link>
+              </Press>
+              <Press>
+                <Link
+                  href="/app"
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold transition-colors hover:border-accent/50 hover:text-accent"
+                >
+                  Kepo dulu
+                </Link>
+              </Press>
             </div>
           </Message>
 
@@ -389,11 +394,11 @@ export default function Home() {
               <span>© 2026 Yapping</span>
             </div>
           </div>
-        </div>
+        </Stagger>
       </main>
 
       <div className="sticky bottom-0 z-30 border-t border-line bg-canvas px-4 py-3">
-        <div className="mx-auto w-full max-w-3xl">
+        <SlideUp className="mx-auto w-full max-w-3xl">
           <div className="flex items-center gap-2 rounded-2xl border border-line bg-canvas-elev px-3 py-2">
             <SmileIcon width={17} height={17} className="shrink-0 text-muted" />
             <span className="flex-1 truncate text-sm text-muted">
@@ -411,7 +416,7 @@ export default function Home() {
           <p className="mt-1.5 px-1 font-mono text-xs text-muted">
             gratis · no kartu · DM kamu E2EE, no cap
           </p>
-        </div>
+        </SlideUp>
       </div>
     </div>
   );

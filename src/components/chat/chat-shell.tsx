@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import {
@@ -53,23 +54,33 @@ export function Avatar({
   color,
   status,
   size = "md",
+  src,
 }: {
   name: string;
   color: string;
   status?: Status;
   size?: "sm" | "md" | "lg";
+  src?: string;
 }) {
   const dims =
     size === "sm" ? "h-6 w-6 text-xs" : size === "lg" ? "h-10 w-10 text-sm" : "h-8 w-8 text-xs";
   return (
     <span className="relative inline-flex shrink-0">
-      <span
-        className={`flex items-center justify-center rounded-full font-bold text-white ${dims}`}
-        style={{ backgroundColor: color }}
-        aria-hidden="true"
-      >
-        {name.charAt(0).toUpperCase()}
-      </span>
+      {src ? (
+        <span
+          className={`rounded-full bg-cover bg-center ${dims}`}
+          style={{ backgroundImage: `url(${src})` }}
+          aria-hidden="true"
+        />
+      ) : (
+        <span
+          className={`flex items-center justify-center rounded-full font-bold text-white ${dims}`}
+          style={{ backgroundColor: color }}
+          aria-hidden="true"
+        >
+          {name.charAt(0).toUpperCase()}
+        </span>
+      )}
       {status ? (
         <span
           className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-canvas-elev ${statusColor[status]}`}
@@ -169,6 +180,7 @@ export function MessageRow({
 }) {
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const reduce = useReducedMotion();
 
   function toggleVoice() {
     const audio = audioRef.current;
@@ -186,8 +198,13 @@ export function MessageRow({
   }
 
   return (
-    <div className={`group flex gap-3 px-4 py-1.5 ${message.mine ? "flex-row-reverse" : ""}`}>
-      <Avatar name={message.author} color={message.color} />
+    <motion.div
+      initial={reduce ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0 : 0.2, ease: "easeOut" }}
+      className={`group flex gap-3 px-4 py-1.5 ${message.mine ? "flex-row-reverse" : ""}`}
+    >
+      <Avatar name={message.author} color={message.color} src={message.avatar} />
       <div className={`flex min-w-0 max-w-[min(85%,42rem)] flex-col gap-1 ${message.mine ? "items-end" : ""}`}>
         <div className={`flex items-baseline gap-2 ${message.mine ? "flex-row-reverse" : ""}`}>
           <span className="text-xs font-semibold">{message.author}</span>
@@ -326,7 +343,7 @@ export function MessageRow({
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

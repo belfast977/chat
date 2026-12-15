@@ -6,10 +6,12 @@ export type Role = "admin" | "member";
 export type LiveData = {
   userId: string;
   profile: Profile;
+  onboarded: boolean;
   rooms: Room[];
   myRoles: Record<string, Role>;
   messagesByRoom: Record<string, Message[]>;
   membersByRoom: Record<string, Member[]>;
   readAtByRoom: Record<string, string>;
   blockedIds: string[];
+  joinRequestsByRoom: Record<string, Member[]>;
 };

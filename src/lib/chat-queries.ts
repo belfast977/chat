@@ -4,13 +4,23 @@ import type { LiveData } from "@/lib/live-types";
 import type { Profile } from "@/lib/local-persist";
 import { createClient } from "@/lib/supabase/server";
 
-type DbProfile = { id: string; username: string; avatar_color: string };
+type DbProfile = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_color: string;
+  avatar_url: string | null;
+};
 
 type DbConversation = {
   id: string;
   kind: "dm" | "group" | "public";
   name: string | null;
   topic: string | null;
+  visibility: "private" | "public";
+  max_members: number;
+  slow_mode_seconds: number;
+  announcement_only: boolean;
 };
 
 type DbMemberRow = {
@@ -49,7 +59,12 @@ function timeOf(iso: string) {
 }
 
 function mapProfile(row: DbProfile): Profile {
-  return { name: row.username, color: row.avatar_color };
+  return {
+    name: row.display_name ?? row.username,
+    color: row.avatar_color,
+    handle: row.username,
+    avatar: row.avatar_url ?? undefined,
+  };
 }
 
 async function getProfiles(
@@ -60,7 +75,7 @@ async function getProfiles(
   if (ids.length === 0) return map;
   const { data } = await supabase
     .from("profiles")
-    .select("id, username, avatar_color")
+    .select("id, username, display_name, avatar_color, avatar_url")
     .in("id", ids);
   for (const row of (data ?? []) as DbProfile[]) map.set(row.id, row);
   return map;
@@ -77,8 +92,9 @@ function toMessage(
   const reactionMap = reactions.get(row.id);
   return {
     id: row.id,
-    author: profile?.username ?? "member",
+    author: profile?.display_name ?? profile?.username ?? "member",
     color: profile?.avatar_color ?? "#5a3b6b",
+    avatar: profile?.avatar_url ?? undefined,
     senderId: row.sender_id,
     mine: row.sender_id === meId,
     time: timeOf(row.created_at),
@@ -181,7 +197,9 @@ async function loadReplies(
   );
   for (const row of rows) {
     map.set(row.id, {
-      author: profiles.get(row.sender_id)?.username ?? "member",
+      author: profiles.get(row.sender_id)?.display_name ??
+        profiles.get(row.sender_id)?.username ??
+        "member",
       body: row.body ?? "lampiran",
     });
   }
@@ -198,15 +216,19 @@ export async function loadLiveData(): Promise<LiveData | null> {
 
   let { data: profileRow } = await supabase
     .from("profiles")
-    .select("id, username, avatar_color")
+    .select("id, username, display_name, avatar_color, avatar_url, onboarded")
     .eq("id", user.id)
     .maybeSingle();
 
   if (!profileRow) {
+    const fallbackName = (user.email ?? "user").split("@")[0].slice(0, 24);
     const fallback = {
       id: user.id,
-      username: (user.email ?? "user").split("@")[0].slice(0, 24),
+      username: fallbackName,
+      display_name: fallbackName,
       avatar_color: "#a83a14",
+      avatar_url: null,
+      onboarded: true,
     };
     await supabase.from("profiles").upsert(fallback);
     profileRow = fallback;
@@ -246,7 +268,7 @@ export async function loadLiveData(): Promise<LiveData | null> {
   const { data: membershipData } = await supabase
     .from("conversation_members")
     .select(
-      "conversation_id, role, muted, last_read_at, conversations(id, kind, name, topic)",
+      "conversation_id, role, muted, last_read_at, conversations(id, kind, name, topic, visibility, max_members, slow_mode_seconds, announcement_only)",
     )
     .eq("user_id", user.id);
 
@@ -279,12 +301,14 @@ export async function loadLiveData(): Promise<LiveData | null> {
     return {
       userId: user.id,
       profile,
+      onboarded: Boolean(profileRow.onboarded),
       rooms: [],
       myRoles: {},
       messagesByRoom: {},
       membersByRoom: {},
       readAtByRoom: {},
       blockedIds: [],
+      joinRequestsByRoom: {},
     };
   }
 
@@ -293,7 +317,7 @@ export async function loadLiveData(): Promise<LiveData | null> {
   const { data: memberData } = await supabase
     .from("conversation_members")
     .select(
-      "conversation_id, user_id, role, last_read_at, profiles(id, username, avatar_color)",
+      "conversation_id, user_id, role, last_read_at, profiles(id, username, display_name, avatar_color, avatar_url)",
     )
     .in("conversation_id", conversationIds);
 
@@ -309,7 +333,9 @@ export async function loadLiveData(): Promise<LiveData | null> {
     const list = membersByRoom[row.conversation_id] ?? [];
     list.push({
       id: p.id,
-      name: p.username,
+      name: p.display_name ?? p.username,
+      handle: p.username,
+      avatar: p.avatar_url ?? undefined,
       color: p.avatar_color,
       status: "offline",
       role: row.role === "admin" ? "admin" : "member",
@@ -330,6 +356,33 @@ export async function loadLiveData(): Promise<LiveData | null> {
     .eq("blocker_id", user.id);
   const blockedIds = (blockData ?? []).map((b) => b.blocked_id as string);
 
+  const adminRoomIds = Object.entries(myRoles)
+    .filter(([, role]) => role === "admin")
+    .map(([id]) => id);
+  const joinRequestsByRoom: Record<string, Member[]> = {};
+  if (adminRoomIds.length > 0) {
+    const { data: requestData } = await supabase
+      .from("join_requests")
+      .select("conversation_id, user_id, profiles(id, username, display_name, avatar_color, avatar_url)")
+      .in("conversation_id", adminRoomIds);
+    for (const row of (requestData ?? []) as {
+      conversation_id: string;
+      user_id: string;
+      profiles: DbProfile | DbProfile[] | null;
+    }[]) {
+      const p = first(row.profiles);
+      if (!p) continue;
+      (joinRequestsByRoom[row.conversation_id] ??= []).push({
+        id: p.id,
+        name: p.display_name ?? p.username,
+        handle: p.username,
+        avatar: p.avatar_url ?? undefined,
+        color: p.avatar_color,
+        status: "offline",
+      });
+    }
+  }
+
   const rooms: Room[] = conversations
     .map((conv): Room => {
       const roomMembers = membersByRoom[conv.id] ?? [];
@@ -341,9 +394,14 @@ export async function loadLiveData(): Promise<LiveData | null> {
         topic: conv.topic ?? "",
         kind: isDm ? "dm" : "channel",
         color: isDm ? other?.color : undefined,
+        avatar: isDm ? other?.avatar : undefined,
         status: isDm ? "offline" : undefined,
         unread: unreadByRoom[conv.id] ?? 0,
         muted: mutedByRoom[conv.id] ?? false,
+        visibility: conv.visibility,
+        maxMembers: conv.max_members,
+        slowMode: conv.slow_mode_seconds,
+        announcementOnly: conv.announcement_only,
         messages: [],
       };
     })
@@ -362,11 +420,13 @@ export async function loadLiveData(): Promise<LiveData | null> {
   return {
     userId: user.id,
     profile,
+    onboarded: Boolean(profileRow.onboarded),
     rooms,
     myRoles,
     messagesByRoom,
     membersByRoom,
     readAtByRoom,
     blockedIds,
+    joinRequestsByRoom,
   };
 }

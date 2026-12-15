@@ -2,7 +2,7 @@
 
 Chat realtime buat DM dan grup: ringan, playful, dan privat.
 
-> Status: v0.1. Auth email/password dan chat realtime di room publik `#umum` udah jalan di atas Supabase lokal. DM, grup privat, dan fitur lanjutan masih di roadmap.
+> Status: v0.1. Auth lengkap (email/username, Google/GitHub, konfirmasi email) dan chat realtime di room publik `#umum` udah jalan di atas Supabase. DM, grup, dan fitur lanjutan masih di roadmap.
 
 ## Stack
 
@@ -30,15 +30,21 @@ Script lain: `npm run build`, `npm start`, `npm run lint`.
 | --- | --- |
 | `/` | Landing page dengan konsep ruang chat |
 | `/app` | Live chat kalau login; demo lokal kalau belum login |
-| `/login`, `/signup` | Auth email + password |
+| `/login`, `/signup` | Auth email/username + password, atau Google/GitHub |
+| `/onboarding` | Lengkapi username + nama tampilan setelah login OAuth |
+| `/auth/callback` | Handler link konfirmasi email dan OAuth |
 | `/reset-password` | Ganti password dari link email |
 | `/join/[kode]` | Join room lewat invite link |
 
 ## Yang udah jalan
 
-- Akun email/password, profil otomatis dibuat saat signup
+- Akun email/password dengan konfirmasi email, login pakai email atau username
+- Login OAuth Google dan GitHub (butuh client ID/secret di konfigurasi Supabase)
+- Profil otomatis saat signup: username unik, nama tampilan boleh sama
+- Rate limit percobaan login, sisa waktu tunggu tampil di alert
 - Chat realtime di room publik `#umum` (auto-join), riwayat dari database
-- DM, grup privat, invite link, kelola member (admin, kick, keluar)
+- DM lewat pencarian username, grup privat/publik, invite link, kelola member (admin, kick, keluar)
+- Pengaturan grup: batas member, slow mode, mode pengumuman, dan acc join buat room publik
 - Kirim pesan, reaksi, reply, edit, hapus, pencarian, lampir file ke storage
 - Unread badge, mark-as-read, typing indicator, read receipt
 - Voice note (rekam lewat mic browser)

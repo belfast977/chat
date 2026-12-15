@@ -5,6 +5,9 @@ import { Logo } from "@/components/brand/logo";
 import { ArrowRightIcon, LockIcon } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/server";
 
+// Butuh sesi/cookie buat ngecek invite, jadi boleh blocking.
+export const instant = false;
+
 async function JoinInner({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const supabase = await createClient();

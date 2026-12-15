@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Avatar, MessageRow, RoomButton } from "@/components/chat/chat-shell";
@@ -44,13 +45,26 @@ function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const reduce = useReducedMotion();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
-      <div
+    <motion.div
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={{ duration: reduce ? 0 : 0.18 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+    >
+      <motion.div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-pop w-full max-w-md rounded-3xl border border-line bg-panel p-6 shadow-2xl"
+        initial={reduce ? false : { opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduce ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+        transition={
+          reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }
+        }
+        className="w-full max-w-md rounded-3xl border border-line bg-panel p-6 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
@@ -64,8 +78,8 @@ function Modal({
           </button>
         </div>
         <div className="mt-5">{children}</div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -137,6 +151,19 @@ export function LiveChat({
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newTopic, setNewTopic] = useState("");
+  const [createTab, setCreateTab] = useState<"room" | "dm" | "explore">("room");
+  const [newVisibility, setNewVisibility] = useState<"private" | "public">("private");
+  const [newMax, setNewMax] = useState("100");
+  const [newSlow, setNewSlow] = useState("0");
+  const [newAnnouncement, setNewAnnouncement] = useState(false);
+  const [userQuery, setUserQuery] = useState("");
+  const [userResults, setUserResults] = useState<
+    { id: string; username: string; display_name: string | null; avatar_color: string }[]
+  >([]);
+  const [publicRooms, setPublicRooms] = useState<
+    { id: string; name: string | null; topic: string | null }[]
+  >([]);
+  const [requestedIds, setRequestedIds] = useState<string[]>([]);
   const [invite, setInvite] = useState<{ link: string; roomId: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
@@ -215,7 +242,7 @@ export function LiveChat({
           }
           const senderName = memberNames.get(row.sender_id ?? "") ?? "member";
           const mentioned = Boolean(
-            row.body?.includes(`@${live.profile.name}`),
+            row.body?.includes(`@${live.profile.handle ?? live.profile.name}`),
           );
           const shouldNotify =
             mentioned || (!muted && (document.hidden || cid !== activeId));
@@ -237,7 +264,7 @@ export function LiveChat({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [activeId, reloadRoom, memberNames, muted, live.userId, live.profile.name]);
+  }, [activeId, reloadRoom, memberNames, muted, live.userId, live.profile.handle, live.profile.name]);
 
   useEffect(() => {
     const supabase = createClient();
@@ -306,7 +333,9 @@ export function LiveChat({
         .filter(
           (m) =>
             m.id !== live.userId &&
-            m.name.toLowerCase().startsWith(mentionMatch[1].toLowerCase()),
+            (m.handle ?? m.name)
+              .toLowerCase()
+              .startsWith(mentionMatch[1].toLowerCase()),
         )
         .slice(0, 5)
     : [];
@@ -374,10 +403,12 @@ export function LiveChat({
       reply_to: reply?.id ?? null,
     });
     if (error) {
+      const known =
+        error.message.includes("terlalu cepat") ||
+        error.message.includes("slow mode") ||
+        error.message.includes("pengumuman");
       setSendError(
-        error.message.includes("terlalu cepat")
-          ? "Sante dulu, kamu kirim pesan terlalu cepat."
-          : "Pesan gagal dikirim. Coba lagi ya.",
+        known ? error.message : "Pesan gagal dikirim. Coba lagi ya.",
       );
       setMessagesByRoom((prev) => ({
         ...prev,
@@ -602,6 +633,10 @@ export function LiveChat({
       p_name: name,
       p_topic: newTopic.trim(),
       p_member_ids: [],
+      p_visibility: newVisibility,
+      p_max_members: Number(newMax) || 100,
+      p_slow_mode: Number(newSlow) || 0,
+      p_announcement: newAnnouncement,
     });
     setBusy(false);
     if (error || !data) {
@@ -629,6 +664,56 @@ export function LiveChat({
       p_member_ids: [otherId],
     });
     if (data) goToRoom(data as string);
+  }
+
+  async function searchUsers(q: string) {
+    setUserQuery(q);
+    if (!q.trim()) {
+      setUserResults([]);
+      return;
+    }
+    const { data } = await createClient()
+      .from("profiles")
+      .select("id, username, display_name, avatar_color")
+      .ilike("username", `%${q.trim()}%`)
+      .neq("id", live.userId)
+      .limit(8);
+    setUserResults(data ?? []);
+  }
+
+  async function openExplore() {
+    setCreateTab("explore");
+    const supabase = createClient();
+    const [{ data: rooms }, { data: mine }] = await Promise.all([
+      supabase
+        .from("conversations")
+        .select("id, name, topic")
+        .eq("visibility", "public")
+        .neq("kind", "dm")
+        .limit(20),
+      supabase
+        .from("join_requests")
+        .select("conversation_id")
+        .eq("user_id", live.userId),
+    ]);
+    setPublicRooms(rooms ?? []);
+    setRequestedIds((mine ?? []).map((r) => r.conversation_id as string));
+  }
+
+  async function requestJoin(roomId: string) {
+    const { error } = await createClient()
+      .from("join_requests")
+      .insert({ conversation_id: roomId, user_id: live.userId });
+    if (!error) setRequestedIds((prev) => [...prev, roomId]);
+  }
+
+  async function resolveRequest(memberId: string, approve: boolean) {
+    await createClient().rpc("approve_join_request", {
+      p_conv: activeId,
+      p_user: memberId,
+      p_approve: approve,
+    });
+    router.refresh();
   }
 
   async function setRole(memberId: string, role: "admin" | "member") {
@@ -726,6 +811,7 @@ export function LiveChat({
           <Avatar
             name={live.profile.name}
             color={live.profile.color}
+            src={live.profile.avatar}
             status="online"
           />
           <div className="min-w-0 flex-1">
@@ -753,6 +839,7 @@ export function LiveChat({
               <Avatar
                 name={activeRoom.name}
                 color={activeRoom.color ?? "#555"}
+                src={activeRoom.avatar}
                 size="sm"
               />
             )}
@@ -845,9 +932,13 @@ export function LiveChat({
         {pinnedOpen && activeRoom.kind === "channel" ? (
           <div className="flex items-center gap-2 border-b border-line bg-accent-soft/50 px-4 py-1.5 text-xs text-accent">
             <PinIcon width={13} height={13} />
-            <span className="font-semibold">aturan room</span>
+            <span className="font-semibold">
+              {activeRoom.visibility === "public" ? "room publik" : "room privat"}
+            </span>
             <span className="truncate text-muted">
-              no repost dari instagram, no serius
+              {roomMembers.length}/{activeRoom.maxMembers ?? 100} member
+              {activeRoom.slowMode ? ` · slow ${activeRoom.slowMode}s` : ""}
+              {activeRoom.announcementOnly ? " · announcement" : ""}
             </span>
             <button
               type="button"
@@ -1042,11 +1133,13 @@ export function LiveChat({
                   key={m.id}
                   type="button"
                   onClick={() =>
-                    setDraft((d) => d.replace(/@[\w.-]*$/, `@${m.name} `))
+                    setDraft((d) =>
+                      d.replace(/@[\w.-]*$/, `@${m.handle ?? m.name} `),
+                    )
                   }
                   className="rounded-full bg-panel-2 px-2.5 py-1 text-xs hover:text-accent"
                 >
-                  @{m.name}
+                  @{m.handle ?? m.name}
                 </button>
               ))}
             </div>
@@ -1125,17 +1218,20 @@ export function LiveChat({
                   void send();
                 }
               }}
+              disabled={activeRoom.announcementOnly && myRole !== "admin"}
               placeholder={
-                editing
-                  ? "Edit pesan..."
-                  : `Ketik sesuatu di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}...`
+                activeRoom.announcementOnly && myRole !== "admin"
+                  ? "Room pengumuman: cuma admin yang bisa kirim"
+                  : editing
+                    ? "Edit pesan..."
+                    : `Ketik sesuatu di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}...`
               }
               className="max-h-24 flex-1 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted"
             />
             <button
               type="button"
               onClick={() => void send()}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || activeRoom.announcementOnly && myRole !== "admin"}
               aria-label="Kirim pesan"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40"
             >
@@ -1168,6 +1264,36 @@ export function LiveChat({
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-2 py-3">
+          {(live.joinRequestsByRoom[activeId] ?? []).length > 0 ? (
+            <div className="mb-3 rounded-lg border border-line bg-panel p-2">
+              <p className="px-1 pb-1 font-mono text-xs uppercase tracking-wider text-accent">
+                Minta join
+              </p>
+              {(live.joinRequestsByRoom[activeId] ?? []).map((m) => (
+                <div key={m.id} className="flex items-center gap-2 px-1 py-1">
+                  <Avatar name={m.name} color={m.color} src={m.avatar} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-xs">{m.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => void resolveRequest(m.id, true)}
+                    aria-label={`Acc ${m.name}`}
+                    className="rounded-full bg-accent px-2 py-0.5 text-xs font-bold text-accent-ink"
+                  >
+                    acc
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void resolveRequest(m.id, false)}
+                    aria-label={`Tolak ${m.name}`}
+                    className="rounded-full bg-panel-2 px-2 py-0.5 text-xs font-bold text-muted"
+                  >
+                    tolak
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <p className="px-2 pb-1 font-mono text-xs uppercase tracking-wider text-muted">
             Online · {onlineMembers.length}
           </p>
@@ -1219,40 +1345,210 @@ export function LiveChat({
         </div>
       </aside>
 
-      {createOpen ? (
-        <Modal title="Bikin room baru" onClose={() => setCreateOpen(false)}>
-          <form onSubmit={createGroup} className="flex flex-col gap-4">
-            <Field
-              label="Nama room"
-              value={newName}
-              onChange={setNewName}
-              placeholder="misal: gosip-lingkaran"
-            />
-            <Field
-              label="Topik (opsional)"
-              value={newTopic}
-              onChange={setNewTopic}
-              placeholder="lagi bahas apa di sini"
-            />
-            <p className="text-xs leading-relaxed text-muted">
-              Setelah room jadi, kamu dapet link undangan buat dibagiin ke circle.
-            </p>
-            <button
-              type="submit"
-              disabled={busy || newName.trim().length < 2}
-              className="mt-1 h-11 rounded-xl bg-accent text-sm font-semibold text-accent-ink transition-[filter] hover:brightness-110 disabled:opacity-50"
-            >
-              {busy ? "Sebentar..." : "Bikin room + link undangan"}
-            </button>
-          </form>
-        </Modal>
-      ) : null}
+      <AnimatePresence>
+        {createOpen ? (
+          <Modal title="Ngobrol sama siapa?" onClose={() => setCreateOpen(false)}>
+            <div className="mb-4 flex gap-1 rounded-xl bg-canvas-elev p-1">
+              {(
+                [
+                  ["room", "Room baru"],
+                  ["dm", "1-on-1"],
+                  ["explore", "Jelajah"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() =>
+                    id === "explore" ? void openExplore() : setCreateTab(id)
+                  }
+                  className={`flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    createTab === id
+                      ? "bg-accent text-accent-ink"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-      {invite ? (
-        <Modal
-          title="Link undangan"
-          onClose={() => goToRoom(invite.roomId)}
-        >
+            {createTab === "room" ? (
+              <form onSubmit={createGroup} className="flex flex-col gap-4">
+                <Field
+                  label="Nama room"
+                  value={newName}
+                  onChange={setNewName}
+                  placeholder="misal: gosip-lingkaran"
+                />
+                <Field
+                  label="Topik (opsional)"
+                  value={newTopic}
+                  onChange={setNewTopic}
+                  placeholder="lagi bahas apa di sini"
+                />
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-mono text-xs uppercase tracking-wider text-muted">
+                    Siapa yang bisa masuk
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas-elev p-1">
+                    {(["private", "public"] as const).map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setNewVisibility(v)}
+                        className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                          newVisibility === v
+                            ? "bg-accent text-accent-ink"
+                            : "text-muted hover:text-ink"
+                        }`}
+                      >
+                        {v === "private" ? "Privat (invite)" : "Publik (perlu acc)"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-mono text-xs uppercase tracking-wider text-muted">
+                      Batas member
+                    </span>
+                    <input
+                      type="number"
+                      min={2}
+                      max={1000}
+                      value={newMax}
+                      onChange={(e) => setNewMax(e.target.value)}
+                      className="h-10 rounded-xl border border-line bg-canvas-elev px-3 text-sm outline-none focus:border-accent"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="font-mono text-xs uppercase tracking-wider text-muted">
+                      Slow mode (detik)
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={3600}
+                      value={newSlow}
+                      onChange={(e) => setNewSlow(e.target.value)}
+                      className="h-10 rounded-xl border border-line bg-canvas-elev px-3 text-sm outline-none focus:border-accent"
+                    />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={newAnnouncement}
+                    onChange={(e) => setNewAnnouncement(e.target.checked)}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  Mode pengumuman (cuma admin yang bisa kirim)
+                </label>
+                <button
+                  type="submit"
+                  disabled={busy || newName.trim().length < 2}
+                  className="mt-1 h-11 rounded-xl bg-accent text-sm font-semibold text-accent-ink transition-[filter] hover:brightness-110 disabled:opacity-50"
+                >
+                  {busy ? "Sebentar..." : "Bikin room"}
+                </button>
+              </form>
+            ) : null}
+
+            {createTab === "dm" ? (
+              <div className="flex flex-col gap-3">
+                <input
+                  autoFocus
+                  value={userQuery}
+                  onChange={(e) => void searchUsers(e.target.value)}
+                  placeholder="Cari username..."
+                  className="h-10 rounded-xl border border-line bg-canvas-elev px-3 text-sm outline-none placeholder:text-muted focus:border-accent"
+                />
+                <div className="flex max-h-64 flex-col overflow-y-auto">
+                  {userResults.map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      onClick={() => void startDm(u.id)}
+                      className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-panel-2"
+                    >
+                      <span
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold text-white"
+                        style={{ backgroundColor: u.avatar_color }}
+                        aria-hidden="true"
+                      >
+                        {u.username.charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm">
+                          {u.display_name ?? u.username}
+                        </span>
+                        <span className="block truncate font-mono text-[11px] text-muted">
+                          @{u.username}
+                        </span>
+                      </span>
+                      <span className="ml-auto font-mono text-xs text-muted">chat</span>
+                    </button>
+                  ))}
+                  {userQuery.trim() && userResults.length === 0 ? (
+                    <p className="px-2 py-3 text-xs text-muted">
+                      Nggak ada user dengan nama itu.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {createTab === "explore" ? (
+              <div className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+                {publicRooms.length === 0 ? (
+                  <p className="px-2 py-3 text-xs text-muted">Belum ada room publik.</p>
+                ) : null}
+                {publicRooms.map((r) => {
+                  const joined = live.rooms.some((lr) => lr.id === r.id);
+                  const requested = requestedIds.includes(r.id);
+                  return (
+                    <div
+                      key={r.id}
+                      className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-panel-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">
+                          # {r.name ?? "room"}
+                        </p>
+                        {r.topic ? (
+                          <p className="truncate text-xs text-muted">{r.topic}</p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          joined
+                            ? goToRoom(r.id)
+                            : requested
+                              ? undefined
+                              : void requestJoin(r.id)
+                        }
+                        disabled={!joined && requested}
+                        className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-ink disabled:bg-panel-2 disabled:text-muted"
+                      >
+                        {joined ? "Masuk" : requested ? "Nunggu acc" : "Minta join"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </Modal>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {invite ? (
+          <Modal
+            title="Link undangan"
+            onClose={() => goToRoom(invite.roomId)}
+          >
           <p className="text-xs leading-relaxed text-muted">
             Share link ini ke circle kamu. Siapa aja yang buka dan login bakal
             langsung join room.
@@ -1279,8 +1575,9 @@ export function LiveChat({
           >
             Buka room
           </button>
-        </Modal>
-      ) : null}
+          </Modal>
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }
@@ -1316,9 +1613,14 @@ function MemberRow({
         className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-panel-2"
         aria-expanded={menuOpen}
       >
-        <Avatar name={member.name} color={member.color} status={member.status} size="sm" />
+        <Avatar name={member.name} color={member.color} src={member.avatar} status={member.status} size="sm" />
         <span className="min-w-0 flex-1 truncate text-xs">
           {member.name}
+          {member.handle ? (
+            <span className="ml-1 font-mono text-[10px] text-muted">
+              @{member.handle}
+            </span>
+          ) : null}
           {isMe ? " (kamu)" : ""}
         </span>
         {member.role === "admin" ? (

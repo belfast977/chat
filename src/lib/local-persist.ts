@@ -6,6 +6,8 @@ import type { Message } from "@/lib/chat-data";
 export type Profile = {
   name: string;
   color: string;
+  handle?: string;
+  avatar?: string;
 };
 
 export type ChatSnapshot = {
