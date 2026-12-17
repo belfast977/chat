@@ -246,6 +246,14 @@ body {
   }
 }
 
+/* Scrollbar disembunyikan tapi area tetap bisa di-scroll. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* iOS auto-zoom kalau input di bawah 16px. */
 @media (max-width: 767px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

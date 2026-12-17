@@ -1446,7 +1446,7 @@ export function LiveChat({
                     ? "Edit pesan..."
                     : `Ketik sesuatu di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}...`
               }
-              className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted md:py-1 md:text-sm"
+              className="no-scrollbar max-h-24 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted md:py-1 md:text-sm"
             />
             <button
               type="button"
