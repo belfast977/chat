@@ -43,9 +43,10 @@
   --line: rgba(26, 19, 12, 0.12);
   --ink: #1b140d;
   --muted: #6f665a;
-  --accent: #e14e1d;
+  /* Versi lebih gelap dari oren gelap biar teks aksen lolos AA (4.5:1) di atas krem. */
+  --accent: #c2410c;
   --accent-ink: #fff9f4;
-  --accent-soft: rgba(225, 78, 29, 0.12);
+  --accent-soft: rgba(194, 65, 12, 0.12);
   --mint: #0e9d68;
   --danger: #d92d4a;
   color-scheme: light;
@@ -58,9 +59,9 @@
   --accent-soft: rgba(61, 220, 151, 0.15);
 }
 :root.light[data-accent="mint"] {
-  --accent: #0e9d68;
+  --accent: #0a7a53;
   --accent-ink: #f2fff9;
-  --accent-soft: rgba(14, 157, 104, 0.13);
+  --accent-soft: rgba(10, 122, 83, 0.13);
 }
 :root[data-accent="lilac"] {
   --accent: #b18cff;
@@ -78,9 +79,9 @@
   --accent-soft: rgba(255, 194, 71, 0.15);
 }
 :root.light[data-accent="amber"] {
-  --accent: #c98a00;
+  --accent: #8f6200;
   --accent-ink: #fffaf0;
-  --accent-soft: rgba(201, 138, 0, 0.14);
+  --accent-soft: rgba(143, 98, 0, 0.14);
 }
 :root[data-accent="sky"] {
   --accent: #6cc6ff;
@@ -88,9 +89,9 @@
   --accent-soft: rgba(108, 198, 255, 0.15);
 }
 :root.light[data-accent="sky"] {
-  --accent: #0b7bbd;
+  --accent: #0a6ea9;
   --accent-ink: #f4fbff;
-  --accent-soft: rgba(11, 123, 189, 0.13);
+  --accent-soft: rgba(10, 110, 169, 0.13);
 }
 
 /* Skala font global (Tailwind pakai rem). */
@@ -261,4 +262,14 @@ body {
   select {
     font-size: 16px;
   }
+}
+
+/* Perluas area tap tanpa mengubah ukuran visual tombol kecil. */
+.tap-target {
+  position: relative;
+}
+.tap-target::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }

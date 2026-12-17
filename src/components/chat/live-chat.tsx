@@ -9,6 +9,7 @@ import { CommandPalette, ShortcutSheet } from "@/components/chat/command-palette
 import { ProfileSettings } from "@/components/chat/profile-settings";
 import { Logo } from "@/components/brand/logo";
 import { ThemeToggle, toggleTheme } from "@/components/ui/theme-toggle";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
 import {
   BellIcon,
   ChevronDownIcon,
@@ -72,6 +73,7 @@ function Modal({
   children: React.ReactNode;
 }) {
   const reduce = useReducedMotion();
+  const dialogRef = useDialogFocus(onClose);
   return (
     <motion.div
       initial={reduce ? false : { opacity: 0 }}
@@ -79,8 +81,13 @@ function Modal({
       exit={reduce ? undefined : { opacity: 0 }}
       transition={{ duration: reduce ? 0 : 0.18 }}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 px-0 backdrop-blur-[2px] sm:items-center sm:px-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -121,6 +128,7 @@ function Sheet({
   children: React.ReactNode;
 }) {
   const reduce = useReducedMotion();
+  const dialogRef = useDialogFocus(onClose);
   return (
     <motion.div
       initial={reduce ? false : { opacity: 0 }}
@@ -133,6 +141,8 @@ function Sheet({
       }}
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -266,6 +276,12 @@ export function LiveChat({
   const [mobileMembersOpen, setMobileMembersOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [installReady, setInstallReady] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    body: string;
+    label: string;
+    run: () => void;
+  } | null>(null);
 
   const draftsRef = useRef<Record<string, string>>({});
   const installEvent = useRef<InstallPromptEvent | null>(null);
@@ -535,7 +551,7 @@ export function LiveChat({
       onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
       onDm={() => void startDm(m.id)}
       onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
-      onKick={() => void kick(m.id)}
+      onKick={() => confirmKick(m.id, m.name)}
       blocked={blocked.includes(m.id)}
       onBlock={() => void toggleBlock(m.id)}
     />
@@ -939,6 +955,16 @@ export function LiveChat({
     router.refresh();
   }
 
+  function confirmKick(memberId: string, name: string) {
+    setMenuFor(null);
+    setConfirmAction({
+      title: `Keluarkan ${name}?`,
+      body: "Dia bakal keluar dari room ini dan harus diundang lagi buat balik.",
+      label: "Keluarkan",
+      run: () => void kick(memberId),
+    });
+  }
+
   async function leaveRoom() {
     await createClient()
       .from("conversation_members")
@@ -1129,6 +1155,7 @@ export function LiveChat({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Cari di ${activeRoom.name}...`}
+              aria-label={`Cari pesan di ${activeRoom.name}`}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
             <span className="font-mono text-xs text-muted">
@@ -1256,7 +1283,7 @@ export function LiveChat({
 
         <div className="shrink-0 border-t border-line p-3">
           {sendError ? (
-            <p className="mb-2 text-xs text-danger">{sendError}</p>
+            <p role="alert" className="mb-2 text-xs text-danger">{sendError}</p>
           ) : null}
 
           {recording ? (
@@ -1395,7 +1422,7 @@ export function LiveChat({
               type="button"
               onClick={() => fileRef.current?.click()}
               aria-label="Lampirkan file"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-7 md:w-7"
+              className="tap-target flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-7 md:w-7"
             >
               <ClipIcon width={17} height={17} />
             </button>
@@ -1404,7 +1431,7 @@ export function LiveChat({
               onClick={() => setEmojiOpen((e) => !e)}
               aria-label="Pilih emoji"
               aria-expanded={emojiOpen}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink md:h-7 md:w-7 ${emojiOpen ? "text-accent" : "text-muted"}`}
+              className={`tap-target flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink md:h-7 md:w-7 ${emojiOpen ? "text-accent" : "text-muted"}`}
             >
               <SmileIcon width={17} height={17} />
             </button>
@@ -1413,7 +1440,7 @@ export function LiveChat({
               onClick={() => setGifOpen((g) => !g)}
               aria-label="GIF"
               aria-expanded={gifOpen}
-              className={`flex h-9 shrink-0 items-center rounded-full px-1.5 font-mono text-[11px] font-bold hover:bg-panel-2 hover:text-ink md:h-7 ${gifOpen ? "text-accent" : "text-muted"}`}
+              className={`tap-target flex h-10 shrink-0 items-center rounded-full px-1.5 font-mono text-[11px] font-bold hover:bg-panel-2 hover:text-ink md:h-7 ${gifOpen ? "text-accent" : "text-muted"}`}
             >
               GIF
             </button>
@@ -1423,12 +1450,13 @@ export function LiveChat({
                 recording ? void stopRecording(true) : void startRecording()
               }
               aria-label={recording ? "Stop dan kirim voice note" : "Rekam voice note"}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 md:h-7 md:w-7 ${recording ? "text-danger" : "text-muted hover:text-ink"}`}
+              className={`tap-target flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 md:h-7 md:w-7 ${recording ? "text-danger" : "text-muted hover:text-ink"}`}
             >
               <MicIcon width={17} height={17} />
             </button>
             <textarea
               rows={1}
+              aria-label="Tulis pesan"
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
               onKeyDown={(e) => {
@@ -1453,7 +1481,7 @@ export function LiveChat({
               onClick={() => void send()}
               disabled={!draft.trim() || activeRoom.announcementOnly && myRole !== "admin"}
               aria-label="Kirim pesan"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40 md:h-8 md:w-8"
+              className="tap-target flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40 md:h-8 md:w-8"
             >
               <SendIcon width={15} height={15} />
             </button>
@@ -1565,7 +1593,14 @@ export function LiveChat({
           ) : null}
           <button
             type="button"
-            onClick={() => void leaveRoom()}
+            onClick={() =>
+              setConfirmAction({
+                title: "Keluar dari room ini?",
+                body: "Kamu bakal keluar dari room dan harus diundang lagi buat balik.",
+                label: "Keluar",
+                run: () => void leaveRoom(),
+              })
+            }
             className="mt-6 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted hover:bg-panel-2 hover:text-danger"
           >
             <LogOutIcon width={13} height={13} />
@@ -1952,7 +1987,12 @@ export function LiveChat({
               type="button"
               onClick={() => {
                 setMobileMembersOpen(false);
-                void leaveRoom();
+                setConfirmAction({
+                  title: "Keluar dari room ini?",
+                  body: "Kamu bakal keluar dari room dan harus diundang lagi buat balik.",
+                  label: "Keluar",
+                  run: () => void leaveRoom(),
+                });
               }}
               className="mt-5 flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-xs text-muted active:bg-panel-2 active:text-danger"
             >
@@ -2018,6 +2058,39 @@ export function LiveChat({
       <AnimatePresence>
         {shortcutsOpen ? (
           <ShortcutSheet onClose={() => setShortcutsOpen(false)} />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {confirmAction ? (
+          <Modal
+            title={confirmAction.title}
+            onClose={() => setConfirmAction(null)}
+          >
+            <p className="text-sm leading-relaxed text-muted">
+              {confirmAction.body}
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="h-10 flex-1 rounded-xl border border-line text-sm font-semibold text-muted transition-colors hover:text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const run = confirmAction.run;
+                  setConfirmAction(null);
+                  run();
+                }}
+                className="h-10 flex-1 rounded-xl border border-danger/40 bg-danger/10 text-sm font-semibold text-danger transition-colors hover:bg-danger/20"
+              >
+                {confirmAction.label}
+              </button>
+            </div>
+          </Modal>
         ) : null}
       </AnimatePresence>
     </div>
@@ -2135,7 +2208,7 @@ function MobileTab({
       <span className="relative flex h-6 items-center justify-center">
         {icon}
         {badge ? (
-          <span className="absolute -right-3 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-accent-ink">
+          <span className="absolute -right-3 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink">
             {badge > 99 ? "99+" : badge}
           </span>
         ) : null}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Logo } from "@/components/brand/logo";
 import { CloseIcon } from "@/components/ui/icons";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
 import { saveProfile, type Profile } from "@/lib/local-persist";
 
 const COLORS = ["#a83a14", "#2f4858", "#5a3b6b", "#4b5d3a", "#8a4b2f", "#3d5a80"];
@@ -14,6 +15,7 @@ export function Onboarding({
   initial: Profile | null;
   onClose?: () => void;
 }) {
+  const dialogRef = useDialogFocus(onClose);
   const [name, setName] = useState(initial?.name ?? "");
   const [color, setColor] = useState(initial?.color ?? COLORS[0]);
   const [error, setError] = useState("");
@@ -35,6 +37,8 @@ export function Onboarding({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="onboarding-title"
@@ -108,7 +112,11 @@ export function Onboarding({
             </div>
           </fieldset>
 
-          {error ? <p className="text-xs text-danger">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-xs text-danger">
+              {error}
+            </p>
+          ) : null}
 
           <button
             type="submit"

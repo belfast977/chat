@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckIcon, CloseIcon, EditIcon, LogOutIcon } from "@/components/ui/icons";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
 import { createClient } from "@/lib/supabase/client";
 import {
   ACCENTS,
@@ -37,6 +38,7 @@ export function ProfileSettings({
   onLogout: () => void;
 }) {
   const reduce = useReducedMotion();
+  const dialogRef = useDialogFocus(onClose);
   const [tab, setTab] = useState<Tab>(initialTab);
 
   return (
@@ -51,6 +53,8 @@ export function ProfileSettings({
       }}
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Pengaturan profil dan tampilan"

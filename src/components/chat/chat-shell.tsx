@@ -316,7 +316,7 @@ export function MessageRow({
               type="button"
               onClick={onReply}
               aria-label={`Balas pesan ${message.author}`}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-6 md:w-6"
+              className="tap-target flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-6 md:w-6"
             >
               <ReplyIcon width={13} height={13} />
             </button>
@@ -324,7 +324,7 @@ export function MessageRow({
               type="button"
               onClick={() => onReact("🔥")}
               aria-label="Kasih reaksi api"
-              className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+              className="tap-target flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-6 md:w-6"
             >
               <SmileIcon width={13} height={13} />
             </button>
@@ -662,6 +662,7 @@ function ChatRoom({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Cari di ${activeRoom.name}...`}
+              aria-label={`Cari pesan di ${activeRoom.name}`}
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
             />
             <span className="font-mono text-xs text-muted">
@@ -817,6 +818,7 @@ function ChatRoom({
             </button>
             <textarea
               rows={1}
+              aria-label="Tulis pesan"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {

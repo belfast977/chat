@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-17T22:26:01Z",
+  "title": "Design System: Yapping",
+  "extensions": {
+    "colorMeta": {
+      "ember": {
+        "role": "primary",
+        "displayName": "Ember Orange",
+        "canonical": "#ff6b3d",
+        "tonalRamp": ["oklch(0.20 0.07 38)", "oklch(0.32 0.12 38)", "oklch(0.45 0.16 38)", "oklch(0.58 0.18 38)", "oklch(0.70 0.19 38)", "oklch(0.80 0.14 38)", "oklch(0.89 0.08 38)", "oklch(0.96 0.03 38)"]
+      },
+      "midnight": {
+        "role": "neutral",
+        "displayName": "Midnight Canvas",
+        "canonical": "#0b0c11",
+        "tonalRamp": ["oklch(0.10 0.01 270)", "oklch(0.14 0.01 270)", "oklch(0.18 0.012 270)", "oklch(0.24 0.014 270)", "oklch(0.32 0.014 270)", "oklch(0.45 0.012 270)", "oklch(0.65 0.01 270)", "oklch(0.90 0.005 270)"]
+      },
+      "paper-cream": {
+        "role": "neutral",
+        "displayName": "Paper Cream",
+        "canonical": "#fbf6ef",
+        "tonalRamp": ["oklch(0.25 0.02 70)", "oklch(0.40 0.03 75)", "oklch(0.55 0.03 78)", "oklch(0.68 0.03 80)", "oklch(0.80 0.02 82)", "oklch(0.88 0.02 84)", "oklch(0.94 0.012 85)", "oklch(0.98 0.008 85)"]
+      },
+      "signal-mint": {
+        "role": "secondary",
+        "displayName": "Signal Mint",
+        "canonical": "#3ddc97",
+        "tonalRamp": ["oklch(0.22 0.06 160)", "oklch(0.36 0.10 160)", "oklch(0.50 0.14 160)", "oklch(0.62 0.16 160)", "oklch(0.72 0.17 160)", "oklch(0.80 0.16 160)", "oklch(0.88 0.10 160)", "oklch(0.95 0.04 160)"]
+      },
+      "signal-coral": {
+        "role": "tertiary",
+        "displayName": "Signal Coral",
+        "canonical": "#ff5d73",
+        "tonalRamp": ["oklch(0.20 0.07 15)", "oklch(0.33 0.12 15)", "oklch(0.46 0.17 15)", "oklch(0.57 0.19 15)", "oklch(0.68 0.20 15)", "oklch(0.78 0.14 15)", "oklch(0.88 0.08 15)", "oklch(0.95 0.03 15)"]
+      },
+      "fog": {
+        "role": "neutral",
+        "displayName": "Fog Muted",
+        "canonical": "#9aa1b4",
+        "tonalRamp": ["oklch(0.22 0.01 265)", "oklch(0.35 0.015 265)", "oklch(0.48 0.02 265)", "oklch(0.58 0.02 265)", "oklch(0.70 0.02 265)", "oklch(0.80 0.015 265)", "oklch(0.89 0.01 265)", "oklch(0.96 0.005 265)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero headlines and auth headlines only." },
+      "title": { "displayName": "Title", "purpose": "Room names, feature titles, modal headers." },
+      "body": { "displayName": "Body", "purpose": "Message text, marketing copy, form labels." },
+      "label": { "displayName": "Label Mono", "purpose": "Timestamps, counts, uppercase section labels, footer meta." },
+      "micro": { "displayName": "Micro Mono", "purpose": "Badge counts, kbd hints, smallest chrome labels; never body copy." }
+    },
+    "shadows": [
+      { "name": "preview-float", "value": "0 30px 80px -45px rgba(0,0,0,0.65)", "purpose": "Chat preview card on auth pages." },
+      { "name": "modal-lift", "value": "shadow-2xl (Tailwind: 0 25px 50px -12px rgb(0 0 0 / 0.25))", "purpose": "Modal, command palette, sheet, drawer." }
+    ],
+    "motion": [
+      { "name": "ease-out-expo", "value": "cubic-bezier(0.16, 1, 0.3, 1)", "purpose": "Default Framer Motion ease for reveals and staggers." },
+      { "name": "rise", "value": "0.55s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "CSS entrance for messages and sections." },
+      { "name": "pop", "value": "0.35s cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Small scale-in for empty states and onboarding card." },
+      { "name": "press-spring", "value": "spring(stiffness: 420, damping: 26)", "purpose": "Hover scale 1.02 and tap scale 0.97 on pressable CTAs." },
+      { "name": "typing", "value": "1.2s ease-in-out infinite", "purpose": "Typing indicator dots." },
+      { "name": "drift", "value": "18s ease-in-out infinite", "purpose": "Ambient glow drift on auth aside." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ember pill for the main action on a view.",
+      "html": "<button class=\"ds-btn-primary\">Gaskeun, gratis</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border: none; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 600 14px/1 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; transition: filter .15s ease; } .ds-btn-primary:hover { filter: brightness(1.1); } .ds-btn-primary:active { filter: brightness(.95); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: .4; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outline pill for the quieter alternative next to a primary action.",
+      "html": "<button class=\"ds-btn-secondary\">Kepo dulu</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 600 14px/1 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; transition: color .15s ease, border-color .15s ease; } .ds-btn-secondary:hover { border-color: color-mix(in oklab, var(--accent) 50%, transparent); color: var(--accent); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Icon Button",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Ghost circle for toolbar actions like search, pin, bell.",
+      "html": "<button class=\"ds-btn-icon\" aria-label=\"Cari pesan\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg></button>",
+      "css": ".ds-btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; border-radius: 999px; background: transparent; color: var(--muted); transition: background .15s ease, color .15s ease; } .ds-btn-icon:hover { background: var(--panel-2); color: var(--ink); } .ds-btn-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Own Message Bubble",
+      "kind": "custom",
+      "refersTo": "bubble-mine",
+      "description": "Ember bubble for messages you sent, tail on the top-right.",
+      "html": "<div class=\"ds-bubble-mine\">oke oke, ini yang tadi gue cari. chat ringan tapi nggak murahan</div>",
+      "css": ".ds-bubble-mine { max-width: 42rem; padding: 8px 14px; border-radius: 16px 4px 16px 16px; background: var(--accent); color: var(--accent-ink); font: 400 14px/1.625 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Incoming Message Bubble",
+      "kind": "custom",
+      "refersTo": "bubble-other",
+      "description": "Graphite bubble for messages from others, tail on the top-left.",
+      "html": "<div class=\"ds-bubble-other\">akhirnya online lagi, di tungguin di #umum</div>",
+      "css": ".ds-bubble-other { max-width: 42rem; padding: 8px 14px; border-radius: 4px 16px 16px 16px; background: var(--panel-2); color: var(--ink); font: 400 14px/1.625 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "input-composer",
+      "description": "Message input bar with ember send button.",
+      "html": "<div class=\"ds-composer\"><span class=\"ds-composer-placeholder\">Ketik sesuatu di #umum...</span><button class=\"ds-composer-send\" aria-label=\"Kirim pesan\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linejoin=\"round\"><path d=\"m22 2-7 20-4-9-9-4Z\"/><path d=\"M22 2 11 13\"/></svg></button></div>",
+      "css": ".ds-composer { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--canvas-elev); } .ds-composer:focus-within { border-color: color-mix(in oklab, var(--accent) 60%, transparent); } .ds-composer-placeholder { flex: 1; color: var(--muted); font: 400 14px/1.5 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; } .ds-composer-send { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: none; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }"
+    },
+    {
+      "name": "Reaction Chip",
+      "kind": "chip",
+      "refersTo": "chip-reaction",
+      "description": "Small pill showing an emoji reaction and its count.",
+      "html": "<button class=\"ds-chip-reaction\">🔥 <span class=\"ds-chip-count\">3</span></button>",
+      "css": ".ds-chip-reaction { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--canvas-elev); color: var(--ink); font: 400 12px/1.5 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; transition: border-color .15s ease; } .ds-chip-reaction:hover { border-color: color-mix(in oklab, var(--accent) 60%, transparent); } .ds-chip-count { color: var(--muted); }"
+    },
+    {
+      "name": "Room Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-room-item",
+      "description": "Sidebar row for a channel or DM, with unread badge.",
+      "html": "<button class=\"ds-room ds-room-active\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M4 9h16M4 15h16M10 3 8 21M16 3l-2 18\"/></svg> meme-lab <span class=\"ds-room-badge\">3</span></button>",
+      "css": ".ds-room { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: none; border-radius: 8px; background: transparent; color: var(--muted); font: 400 14px/1.4 var(--font-figtree), ui-sans-serif, system-ui, sans-serif; text-align: left; transition: background .15s ease, color .15s ease; } .ds-room:hover { background: var(--panel-2); color: var(--ink); } .ds-room-active { background: color-mix(in oklab, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; } .ds-room-badge { margin-left: auto; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 700 12px/16px var(--font-figtree), sans-serif; text-align: center; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Sticker-Covered Laptop",
+    "overview": "Yapping feels like a laptop at night covered in stickers: the casing is dark and technical, but every small detail feels personal and deliberately placed. The main surface is near-black with thin hairlines, a warm ember accent, and small mono labels that read like marker writing on a sticker. Nothing decorative is idle: every line, badge, and pill has a job.\n\nThe confirmed character is sharp, technical, and fast (tegas, teknis, cepat). Hierarchy comes from tonal contrast (canvas → panel → raised panel) and 1px borders, not from shadow. Ember orange appears only where action or attention is needed: the send button, your own bubble, the unread badge, the active room.\n\nConfirmed anti-references: cheap chat apps full of neon gradients, and cold generic corporate surfaces. Playfulness comes from language, small motion, and pill shapes, not from extra colors.",
+    "keyCharacteristics": [
+      "Dark-first, with a warm cream light mode as a real counterpart, not an afterthought.",
+      "1px hairlines everywhere; shadow only for things that truly float.",
+      "Fully rounded pills for controls, 16px for bubbles and the composer.",
+      "Mono for metadata, grotesque for display, humanist sans for body.",
+      "Ember is the only action color; mint is reserved for presence."
+    ],
+    "rules": [
+      { "name": "The One Ember Rule", "body": "One accent hue per screen. Ember marks action or attention; if everything is ember, nothing is.", "section": "colors" },
+      { "name": "The Mint Is Presence Rule", "body": "Mint in the default scene means \"someone is online\". Don't spend it on decoration.", "section": "colors" },
+      { "name": "The Hairline Before Shadow Rule", "body": "When a surface needs separation, reach for a 1px line or a tonal step first; shadow is the last resort.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use ember only for action and attention: send, own bubble, active room, unread badge.",
+      "Do use mono for every small piece of metadata: times, counts, status lines, captions.",
+      "Do keep the hairline and the tonal step as the primary separation tools.",
+      "Do use full pills for controls and 16px for bubbles and the composer.",
+      "Do keep motion small and quick (0.2–0.55s, expressive ease-out) with a reduced-motion fallback.",
+      "Do keep body text at 14px or larger; mono meta labels may go down to 10–11px."
+    ],
+    "donts": [
+      "Don't add decorative gradient fills or multi-color neon to components; ambient radial glows only as background atmosphere.",
+      "Don't put shadows on app chrome; they belong to floating elements only.",
+      "Don't introduce a second accent hue in the same view next to ember (mint presence is the exception).",
+      "Don't use thick borders or sharp square corners on interactive controls.",
+      "Don't let text drop below 10px, and never set body copy in mono."
+    ]
+  }
+}

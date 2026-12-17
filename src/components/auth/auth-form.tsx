@@ -51,6 +51,23 @@ function GitHubMark() {
   );
 }
 
+// Error dari Supabase datang dalam bahasa Inggris; terjemahkan yang umum
+// biar voice-nya tetap Indonesia.
+function humanizeAuthError(message: string) {
+  const m = message.toLowerCase();
+  if (m.includes("already registered") || m.includes("already been registered"))
+    return "Email ini udah terdaftar. Coba masuk aja.";
+  if (m.includes("invalid login credentials"))
+    return "Email/username atau password salah. Coba lagi.";
+  if (m.includes("email not confirmed"))
+    return "Email belum dikonfirmasi. Cek inbox kamu dulu ya.";
+  if (m.includes("rate limit") || m.includes("too many"))
+    return "Kelamaan nyoba. Tunggu sebentar terus coba lagi.";
+  if (m.includes("password"))
+    return "Password-nya belum memenuhi syarat. Minimal 8 karakter.";
+  return "Ada yang gagal. Coba lagi ya.";
+}
+
 export function AuthForm({
   mode,
   initialNotice,
@@ -159,7 +176,7 @@ export function AuthForm({
     );
     setNotice(
       error
-        ? error.message
+        ? humanizeAuthError(error.message)
         : "Link reset udah dikirim ke email kamu. Cek inbox ya.",
     );
   }
@@ -212,7 +229,7 @@ export function AuthForm({
       });
       setLoading(false);
       if (error) {
-        setErrors({ form: error.message });
+        setErrors({ form: humanizeAuthError(error.message) });
         return;
       }
       if (!data.session) {
@@ -304,10 +321,13 @@ export function AuthForm({
                 autoComplete="nickname"
                 maxLength={32}
                 aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? "name-error" : undefined}
                 className={inputClass}
               />
               {errors.name ? (
-                <span className="text-xs text-danger">{errors.name}</span>
+                <span id="name-error" role="alert" className="text-xs text-danger">
+                  {errors.name}
+                </span>
               ) : null}
             </label>
 
@@ -356,11 +376,14 @@ export function AuthForm({
                   autoComplete="username"
                   maxLength={24}
                   aria-invalid={Boolean(errors.username)}
+                  aria-describedby={errors.username ? "username-error" : undefined}
                   className="h-full min-w-0 flex-1 bg-transparent pl-1 text-sm outline-none placeholder:text-muted"
                 />
               </div>
               {errors.username ? (
-                <span className="text-xs text-danger">{errors.username}</span>
+                <span id="username-error" role="alert" className="text-xs text-danger">
+                  {errors.username}
+                </span>
               ) : null}
             </label>
 
@@ -375,10 +398,13 @@ export function AuthForm({
                 placeholder="nama@email.com"
                 autoComplete="email"
                 aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? "email-error" : undefined}
                 className={inputClass}
               />
               {errors.email ? (
-                <span className="text-xs text-danger">{errors.email}</span>
+                <span id="email-error" role="alert" className="text-xs text-danger">
+                  {errors.email}
+                </span>
               ) : null}
             </label>
           </>
@@ -393,10 +419,13 @@ export function AuthForm({
               placeholder="nama@email.com atau @rexa"
               autoComplete="username"
               aria-invalid={Boolean(errors.identifier)}
+              aria-describedby={errors.identifier ? "identifier-error" : undefined}
               className={inputClass}
             />
             {errors.identifier ? (
-              <span className="text-xs text-danger">{errors.identifier}</span>
+              <span id="identifier-error" role="alert" className="text-xs text-danger">
+                {errors.identifier}
+              </span>
             ) : null}
           </label>
         )}
@@ -419,10 +448,13 @@ export function AuthForm({
             placeholder="minimal 8 karakter"
             autoComplete={isSignup ? "new-password" : "current-password"}
             aria-invalid={Boolean(errors.password)}
+            aria-describedby={errors.password ? "password-error" : undefined}
             className={inputClass}
           />
           {errors.password ? (
-            <span className="text-xs text-danger">{errors.password}</span>
+            <span id="password-error" role="alert" className="text-xs text-danger">
+              {errors.password}
+            </span>
           ) : null}
         </label>
 

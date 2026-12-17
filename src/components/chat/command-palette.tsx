@@ -12,6 +12,7 @@ import {
   SparkIcon,
   SunIcon,
 } from "@/components/ui/icons";
+import { useDialogFocus } from "@/components/ui/use-dialog-focus";
 import type { Room } from "@/lib/chat-data";
 
 type PaletteProps = {
@@ -52,6 +53,7 @@ export function CommandPalette({
   onInstall,
 }: PaletteProps) {
   const reduce = useReducedMotion();
+  const dialogRef = useDialogFocus(onClose);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -212,6 +214,8 @@ export function CommandPalette({
       }}
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
@@ -332,6 +336,7 @@ export function CommandPalette({
 
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const reduce = useReducedMotion();
+  const dialogRef = useDialogFocus(onClose);
   const shortcuts: { keys: string[]; label: string }[] = [
     { keys: ["⌘", "K"], label: "Buka command palette" },
     { keys: ["Ctrl", "K"], label: "Buka command palette (Windows/Linux)" },
@@ -356,6 +361,8 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
       }}
     >
       <motion.div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Pintasan keyboard"
