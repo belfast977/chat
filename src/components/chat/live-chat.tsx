@@ -5,8 +5,10 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Avatar, MessageRow, RoomButton } from "@/components/chat/chat-shell";
+import { CommandPalette, ShortcutSheet } from "@/components/chat/command-palette";
+import { ProfileSettings } from "@/components/chat/profile-settings";
 import { Logo } from "@/components/brand/logo";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { ThemeToggle, toggleTheme } from "@/components/ui/theme-toggle";
 import {
   BellIcon,
   ChevronDownIcon,
@@ -20,6 +22,7 @@ import {
   SearchIcon,
   SendIcon,
   SmileIcon,
+  SparkIcon,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import type { Member, Message } from "@/lib/chat-data";
@@ -28,6 +31,28 @@ import type { LiveData } from "@/lib/live-types";
 const EMOJIS = ["🔥", "😭", "🤝", "👀", "💀", "🍳"];
 
 const EMPTY_MESSAGES: Message[] = [];
+
+const DRAFTS_KEY = "yapping-drafts-v1";
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+function readDrafts(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(DRAFTS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
 
 function nowTime() {
   return new Date().toLocaleTimeString("id-ID", {
@@ -168,6 +193,17 @@ export function LiveChat({
   const [copied, setCopied] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<"profile" | "appearance">(
+    "profile",
+  );
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [installReady, setInstallReady] = useState(false);
+
+  const draftsRef = useRef<Record<string, string>>({});
+  const installEvent = useRef<InstallPromptEvent | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -181,6 +217,33 @@ export function LiveChat({
   function goToRoom(id: string) {
     router.push(`/app?room=${id}`);
     router.refresh();
+  }
+
+  function persistDraft(roomId: string, value: string) {
+    const next = { ...draftsRef.current };
+    if (value.trim()) next[roomId] = value;
+    else delete next[roomId];
+    draftsRef.current = next;
+    setDrafts(next);
+    try {
+      window.localStorage.setItem(DRAFTS_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  function selectRoom(id: string) {
+    setActiveId(id);
+    setQuery("");
+    setReplyTo(null);
+    setEditing(null);
+    setMenuFor(null);
+    setDraft(draftsRef.current[id] ?? "");
+    setUnread((prev) => ({ ...prev, [id]: 0 }));
+    const supabase = createClient();
+    void supabase
+      .from("conversation_members")
+      .update({ last_read_at: new Date().toISOString() })
+      .eq("conversation_id", id)
+      .eq("user_id", live.userId);
   }
 
   const activeRoom = live.rooms.find((r) => r.id === activeId) ?? live.rooms[0];
@@ -308,6 +371,76 @@ export function LiveChat({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [activeId, messages.length]);
 
+  useEffect(() => {
+    const stored = readDrafts();
+    draftsRef.current = stored;
+    // Draft cuma hidup di localStorage, jadi dimuat sekali setelah mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDrafts(stored);
+    setDraft(stored[activeId] ?? "");
+    // activeId awal sudah final dari server.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    function onPrompt(e: Event) {
+      e.preventDefault();
+      installEvent.current = e as InstallPromptEvent;
+      setInstallReady(true);
+    }
+    function onInstalled() {
+      installEvent.current = null;
+      setInstallReady(false);
+    }
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  // Listener dipasang ulang tiap render biar selalu pegang state terbaru;
+  // satu listener doang jadi murah.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const typing = Boolean(
+        target?.closest("input, textarea, select, [contenteditable='true']"),
+      );
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
+      if (e.key === "Escape") {
+        setPaletteOpen(false);
+        setShortcutsOpen(false);
+        return;
+      }
+      if (typing) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (
+        e.altKey &&
+        (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+        live.rooms.length > 1
+      ) {
+        e.preventDefault();
+        const index = live.rooms.findIndex((r) => r.id === activeId);
+        const delta = e.key === "ArrowDown" ? 1 : -1;
+        const next =
+          live.rooms[(index + delta + live.rooms.length) % live.rooms.length];
+        if (next) selectRoom(next.id);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   if (!activeRoom) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-2 bg-canvas text-center">
@@ -340,21 +473,6 @@ export function LiveChat({
         .slice(0, 5)
     : [];
 
-  function selectRoom(id: string) {
-    setActiveId(id);
-    setQuery("");
-    setReplyTo(null);
-    setEditing(null);
-    setMenuFor(null);
-    setUnread((prev) => ({ ...prev, [id]: 0 }));
-    const supabase = createClient();
-    void supabase
-      .from("conversation_members")
-      .update({ last_read_at: new Date().toISOString() })
-      .eq("conversation_id", id)
-      .eq("user_id", live.userId);
-  }
-
   async function send() {
     const text = draft.trim();
     if (!text) return;
@@ -371,7 +489,7 @@ export function LiveChat({
         return;
       }
       setEditing(null);
-      setDraft("");
+      setDraft(draftsRef.current[activeId] ?? "");
       await reloadRoom(activeId);
       return;
     }
@@ -392,6 +510,7 @@ export function LiveChat({
       ...prev,
       [activeId]: [...(prev[activeId] ?? []), optimistic],
     }));
+    persistDraft(activeId, "");
     setDraft("");
     setReplyTo(null);
     setEmojiOpen(false);
@@ -414,6 +533,8 @@ export function LiveChat({
         ...prev,
         [activeId]: (prev[activeId] ?? []).filter((m) => m.id !== optimistic.id),
       }));
+      setDraft(text);
+      persistDraft(activeId, text);
       return;
     }
     await reloadRoom(activeId);
@@ -601,6 +722,7 @@ export function LiveChat({
 
   function onDraftChange(value: string) {
     setDraft(value);
+    if (!editing) persistDraft(activeId, value);
     const now = Date.now();
     if (value.trim() && now - lastTypingAt.current > 1500) {
       lastTypingAt.current = now;
@@ -761,14 +883,24 @@ export function LiveChat({
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-canvas-elev md:flex">
         <div className="flex h-14 items-center justify-between border-b border-line px-4">
           <Logo />
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            aria-label="Bikin room baru"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-ink"
-          >
-            <PlusIcon width={16} height={16} />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Buka command palette"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-ink"
+            >
+              <SparkIcon width={15} height={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              aria-label="Bikin room baru"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-ink"
+            >
+              <PlusIcon width={16} height={16} />
+            </button>
+          </div>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="Room">
@@ -782,6 +914,7 @@ export function LiveChat({
                 room={room}
                 active={room.id === activeId}
                 unread={unread[room.id] ?? 0}
+                draft={Boolean(drafts[room.id]?.trim())}
                 onClick={() => selectRoom(room.id)}
               />
             ))}
@@ -808,16 +941,30 @@ export function LiveChat({
         </nav>
 
         <div className="flex items-center gap-2 border-t border-line p-3">
-          <Avatar
-            name={live.profile.name}
-            color={live.profile.color}
-            src={live.profile.avatar}
-            status="online"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold">{live.profile.name}</p>
-            <p className="truncate font-mono text-xs text-muted">online</p>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsTab("profile");
+              setSettingsOpen(true);
+            }}
+            aria-label="Buka pengaturan profil"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg py-1 text-left transition-colors hover:bg-panel-2"
+          >
+            <Avatar
+              name={live.profile.name}
+              color={live.profile.color}
+              src={live.profile.avatar}
+              status="online"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-semibold">
+                {live.profile.name}
+              </span>
+              <span className="block truncate font-mono text-xs text-muted">
+                {live.profile.handle ? `@${live.profile.handle}` : "online"}
+              </span>
+            </span>
+          </button>
           <ThemeToggle />
           <button
             type="button"
@@ -853,6 +1000,30 @@ export function LiveChat({
             </div>
           </div>
           <div className="flex items-center gap-1 text-muted">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Buka command palette"
+              className="flex h-8 w-8 items-center justify-center rounded-full md:hidden"
+            >
+              <SparkIcon width={16} height={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsTab("profile");
+                setSettingsOpen(true);
+              }}
+              aria-label="Pengaturan profil"
+              className="flex h-8 w-8 items-center justify-center rounded-full md:hidden"
+            >
+              <Avatar
+                name={live.profile.name}
+                color={live.profile.color}
+                src={live.profile.avatar}
+                size="sm"
+              />
+            </button>
             <button
               type="button"
               onClick={() => setSearchOpen((s) => !s)}
@@ -951,7 +1122,7 @@ export function LiveChat({
           </div>
         ) : null}
 
-        <div className="flex-1 overflow-y-auto py-3">
+        <div className="chat-wallpaper flex-1 overflow-y-auto py-3">
           <div className="flex items-center gap-3 px-4 py-3">
             <span className="h-px flex-1 bg-line" />
             <span className="font-mono text-xs uppercase tracking-wider text-muted">
@@ -1075,7 +1246,7 @@ export function LiveChat({
                 onClick={() => {
                   setReplyTo(null);
                   setEditing(null);
-                  if (editing) setDraft("");
+                  if (editing) setDraft(draftsRef.current[activeId] ?? "");
                 }}
                 aria-label="Batal"
                 className="ml-auto text-muted hover:text-ink"
@@ -1576,6 +1747,64 @@ export function LiveChat({
             Buka room
           </button>
           </Modal>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {settingsOpen ? (
+          <ProfileSettings
+            userId={live.userId}
+            initial={{
+              username: live.profile.handle ?? "",
+              displayName: live.profile.name,
+              color: live.profile.color,
+              avatarUrl: live.profile.avatar ?? null,
+            }}
+            initialTab={settingsTab}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={() => {
+              setSettingsOpen(false);
+              router.refresh();
+            }}
+            onLogout={() => void logout()}
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {paletteOpen ? (
+          <CommandPalette
+            rooms={live.rooms}
+            activeId={activeId}
+            onClose={() => setPaletteOpen(false)}
+            onSelectRoom={(id) => selectRoom(id)}
+            onCreateRoom={() => setCreateOpen(true)}
+            onSearch={() => setSearchOpen(true)}
+            onOpenSettings={(tab) => {
+              setSettingsTab(tab ?? "profile");
+              setSettingsOpen(true);
+            }}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onToggleTheme={toggleTheme}
+            onLogout={() => void logout()}
+            onInstall={
+              installReady
+                ? () => {
+                    const event = installEvent.current;
+                    if (!event) return;
+                    void event.prompt();
+                    installEvent.current = null;
+                    setInstallReady(false);
+                  }
+                : undefined
+            }
+          />
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shortcutsOpen ? (
+          <ShortcutSheet onClose={() => setShortcutsOpen(false)} />
         ) : null}
       </AnimatePresence>
     </div>

@@ -51,6 +51,92 @@
   color-scheme: light;
 }
 
+/* Aksen pilihan user. Default (oren) pakai token di :root. */
+:root[data-accent="mint"] {
+  --accent: #3ddc97;
+  --accent-ink: #04160d;
+  --accent-soft: rgba(61, 220, 151, 0.15);
+}
+:root.light[data-accent="mint"] {
+  --accent: #0e9d68;
+  --accent-ink: #f2fff9;
+  --accent-soft: rgba(14, 157, 104, 0.13);
+}
+:root[data-accent="lilac"] {
+  --accent: #b18cff;
+  --accent-ink: #170a2b;
+  --accent-soft: rgba(177, 140, 255, 0.16);
+}
+:root.light[data-accent="lilac"] {
+  --accent: #7a4fd6;
+  --accent-ink: #fbf8ff;
+  --accent-soft: rgba(122, 79, 214, 0.13);
+}
+:root[data-accent="amber"] {
+  --accent: #ffc247;
+  --accent-ink: #241703;
+  --accent-soft: rgba(255, 194, 71, 0.15);
+}
+:root.light[data-accent="amber"] {
+  --accent: #c98a00;
+  --accent-ink: #fffaf0;
+  --accent-soft: rgba(201, 138, 0, 0.14);
+}
+:root[data-accent="sky"] {
+  --accent: #6cc6ff;
+  --accent-ink: #04141f;
+  --accent-soft: rgba(108, 198, 255, 0.15);
+}
+:root.light[data-accent="sky"] {
+  --accent: #0b7bbd;
+  --accent-ink: #f4fbff;
+  --accent-soft: rgba(11, 123, 189, 0.13);
+}
+
+/* Skala font global (Tailwind pakai rem). */
+:root[data-font="sm"] {
+  font-size: 15px;
+}
+:root[data-font="lg"] {
+  font-size: 17px;
+}
+
+/* Wallpaper area pesan. */
+.chat-wallpaper {
+  background-repeat: repeat;
+  background-position: center top;
+}
+:root[data-wallpaper="dots"] .chat-wallpaper {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--muted) 18%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+}
+:root[data-wallpaper="grid"] .chat-wallpaper {
+  background-image:
+    linear-gradient(
+      color-mix(in oklab, var(--muted) 10%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--muted) 10%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 26px 26px;
+}
+:root[data-wallpaper="glow"] .chat-wallpaper {
+  background-image:
+    radial-gradient(ellipse at 15% 0%, var(--accent-soft), transparent 55%),
+    radial-gradient(
+      ellipse at 85% 100%,
+      color-mix(in oklab, var(--accent) 7%, transparent),
+      transparent 52%
+    );
+  background-repeat: no-repeat;
+}
+
 html {
   height: 100%;
 }

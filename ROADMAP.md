@@ -34,6 +34,7 @@ Chat realtime buat DM dan grup. Ringan kayak ngobrol, rapi kayak Discord, privat
 - [x] Read receipt tampil di bubble pesan
 - [x] DM lewat pencarian username
 - [x] Pengaturan grup: publik/privat, batas member, slow mode, announcement, acc join request
+- [x] Pengaturan profil: ganti foto, nama tampilan, username, warna avatar
 
 ## V2 - backlog
 
@@ -46,12 +47,12 @@ Chat realtime buat DM dan grup. Ringan kayak ngobrol, rapi kayak Discord, privat
 - [ ] AI assistant: ringkas percakapan, saran balasan, translate
 
 ### Pengalaman
-- [ ] Command palette + keyboard shortcuts
-- [ ] Tema aksen, wallpaper chat, ukuran font
+- [x] Command palette + keyboard shortcuts
+- [x] Tema aksen, wallpaper chat, ukuran font
 - [ ] Stiker custom
-- [ ] Draft pesan per room
+- [x] Draft pesan per room
 - [ ] Link preview rich
-- [ ] PWA installable + offline mode
+- [x] PWA installable + offline mode
 
 ### Grup & moderasi
 - [ ] Bot dan webhook

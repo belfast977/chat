@@ -94,11 +94,13 @@ export function RoomButton({
   room,
   active,
   unread,
+  draft,
   onClick,
 }: {
   room: Room;
   active: boolean;
   unread: number;
+  draft?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -122,6 +124,12 @@ export function RoomButton({
         />
       )}
       <span className="flex-1 truncate">{room.name}</span>
+      {draft ? (
+        <span
+          className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/80"
+          title="Ada draft pesan"
+        />
+      ) : null}
       {unread > 0 ? (
         <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-accent-ink">
           {unread}
