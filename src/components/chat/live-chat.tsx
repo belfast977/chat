@@ -23,6 +23,7 @@ import {
   SendIcon,
   SmileIcon,
   SparkIcon,
+  UsersIcon,
 } from "@/components/ui/icons";
 import { createClient } from "@/lib/supabase/client";
 import type { Member, Message } from "@/lib/chat-data";
@@ -77,7 +78,7 @@ function Modal({
       animate={{ opacity: 1 }}
       exit={reduce ? undefined : { opacity: 0 }}
       transition={{ duration: reduce ? 0 : 0.18 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 px-0 backdrop-blur-[2px] sm:items-center sm:px-4"
     >
       <motion.div
         role="dialog"
@@ -89,7 +90,7 @@ function Modal({
         transition={
           reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }
         }
-        className="w-full max-w-md rounded-3xl border border-line bg-panel p-6 shadow-2xl"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-line bg-panel p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl sm:pb-6"
       >
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
@@ -103,6 +104,68 @@ function Modal({
           </button>
         </div>
         <div className="mt-5">{children}</div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function Sheet({
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.div
+      initial={reduce ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={reduce ? undefined : { opacity: 0 }}
+      transition={{ duration: reduce ? 0 : 0.18 }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-[2px] md:hidden"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        initial={reduce ? false : { y: "100%" }}
+        animate={{ y: 0 }}
+        exit={reduce ? undefined : { y: "100%" }}
+        transition={
+          reduce ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 38 }
+        }
+        className="flex max-h-[85dvh] w-full flex-col rounded-t-3xl border border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl"
+      >
+        <div aria-hidden="true" className="mx-auto mt-2 h-1 w-10 rounded-full bg-line" />
+        <div className="flex items-center justify-between gap-3 px-5 py-3">
+          <div className="min-w-0">
+            <h2 className="truncate font-display text-lg font-semibold tracking-tight">
+              {title}
+            </h2>
+            {subtitle ? (
+              <p className="truncate text-xs text-muted">{subtitle}</p>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={`Tutup ${title}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-panel-2 hover:text-ink"
+          >
+            <CloseIcon width={15} height={15} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4">
+          {children}
+        </div>
       </motion.div>
     </motion.div>
   );
@@ -199,6 +262,8 @@ export function LiveChat({
   );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mobileRoomsOpen, setMobileRoomsOpen] = useState(false);
+  const [mobileMembersOpen, setMobileMembersOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [installReady, setInstallReady] = useState(false);
 
@@ -459,6 +524,22 @@ export function LiveChat({
   }));
   const onlineMembers = roomMembers.filter((m) => m.status === "online");
   const otherMembers = roomMembers.filter((m) => m.status !== "online");
+
+  const renderMemberRow = (m: Member) => (
+    <MemberRow
+      key={m.id}
+      member={m}
+      isMe={m.id === live.userId}
+      myRole={myRole}
+      menuOpen={menuFor === m.id}
+      onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
+      onDm={() => void startDm(m.id)}
+      onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
+      onKick={() => void kick(m.id)}
+      blocked={blocked.includes(m.id)}
+      onBlock={() => void toggleBlock(m.id)}
+    />
+  );
 
   const mentionMatch = draft.match(/@([\w.-]*)$/);
   const mentionSuggestions = mentionMatch
@@ -1002,27 +1083,11 @@ export function LiveChat({
           <div className="flex items-center gap-1 text-muted">
             <button
               type="button"
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Buka command palette"
-              className="flex h-8 w-8 items-center justify-center rounded-full md:hidden"
+              onClick={() => setMobileMembersOpen(true)}
+              aria-label="Anggota room"
+              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink lg:hidden"
             >
-              <SparkIcon width={16} height={16} />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsTab("profile");
-                setSettingsOpen(true);
-              }}
-              aria-label="Pengaturan profil"
-              className="flex h-8 w-8 items-center justify-center rounded-full md:hidden"
-            >
-              <Avatar
-                name={live.profile.name}
-                color={live.profile.color}
-                src={live.profile.avatar}
-                size="sm"
-              />
+              <UsersIcon width={17} height={17} />
             </button>
             <button
               type="button"
@@ -1039,7 +1104,7 @@ export function LiveChat({
                 onClick={() => setPinnedOpen((p) => !p)}
                 aria-label="Pesan tersemat"
                 aria-expanded={pinnedOpen}
-                className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink ${pinnedOpen ? "bg-panel-2 text-ink" : ""}`}
+                className={`hidden h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-panel-2 hover:text-ink sm:flex ${pinnedOpen ? "bg-panel-2 text-ink" : ""}`}
               >
                 <PinIcon width={17} height={17} />
               </button>
@@ -1082,23 +1147,6 @@ export function LiveChat({
             </button>
           </div>
         ) : null}
-
-        <div className="flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2 md:hidden">
-          {live.rooms.map((room) => (
-            <button
-              key={room.id}
-              type="button"
-              onClick={() => selectRoom(room.id)}
-              className={`shrink-0 rounded-full px-3 py-1 text-xs ${
-                room.id === activeId
-                  ? "bg-accent text-accent-ink"
-                  : "bg-panel-2 text-muted"
-              }`}
-            >
-              {room.kind === "channel" ? `#${room.name}` : room.name}
-            </button>
-          ))}
-        </div>
 
         {pinnedOpen && activeRoom.kind === "channel" ? (
           <div className="flex items-center gap-2 border-b border-line bg-accent-soft/50 px-4 py-1.5 text-xs text-accent">
@@ -1347,7 +1395,7 @@ export function LiveChat({
               type="button"
               onClick={() => fileRef.current?.click()}
               aria-label="Lampirkan file"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-7 md:w-7"
             >
               <ClipIcon width={17} height={17} />
             </button>
@@ -1356,7 +1404,7 @@ export function LiveChat({
               onClick={() => setEmojiOpen((e) => !e)}
               aria-label="Pilih emoji"
               aria-expanded={emojiOpen}
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink ${emojiOpen ? "text-accent" : "text-muted"}`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 hover:text-ink md:h-7 md:w-7 ${emojiOpen ? "text-accent" : "text-muted"}`}
             >
               <SmileIcon width={17} height={17} />
             </button>
@@ -1365,7 +1413,7 @@ export function LiveChat({
               onClick={() => setGifOpen((g) => !g)}
               aria-label="GIF"
               aria-expanded={gifOpen}
-              className={`flex h-7 shrink-0 items-center rounded-full px-1.5 font-mono text-[11px] font-bold hover:bg-panel-2 hover:text-ink ${gifOpen ? "text-accent" : "text-muted"}`}
+              className={`flex h-9 shrink-0 items-center rounded-full px-1.5 font-mono text-[11px] font-bold hover:bg-panel-2 hover:text-ink md:h-7 ${gifOpen ? "text-accent" : "text-muted"}`}
             >
               GIF
             </button>
@@ -1375,7 +1423,7 @@ export function LiveChat({
                 recording ? void stopRecording(true) : void startRecording()
               }
               aria-label={recording ? "Stop dan kirim voice note" : "Rekam voice note"}
-              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 ${recording ? "text-danger" : "text-muted hover:text-ink"}`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full hover:bg-panel-2 md:h-7 md:w-7 ${recording ? "text-danger" : "text-muted hover:text-ink"}`}
             >
               <MicIcon width={17} height={17} />
             </button>
@@ -1384,7 +1432,8 @@ export function LiveChat({
               value={draft}
               onChange={(e) => onDraftChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                const finePointer = window.matchMedia("(pointer: fine)").matches;
+                if (e.key === "Enter" && !e.shiftKey && finePointer) {
                   e.preventDefault();
                   void send();
                 }
@@ -1397,22 +1446,59 @@ export function LiveChat({
                     ? "Edit pesan..."
                     : `Ketik sesuatu di ${activeRoom.kind === "channel" ? `#${activeRoom.name}` : activeRoom.name}...`
               }
-              className="max-h-24 flex-1 resize-none bg-transparent py-1 text-sm outline-none placeholder:text-muted"
+              className="max-h-24 flex-1 resize-none bg-transparent py-1.5 text-base outline-none placeholder:text-muted md:py-1 md:text-sm"
             />
             <button
               type="button"
               onClick={() => void send()}
               disabled={!draft.trim() || activeRoom.announcementOnly && myRole !== "admin"}
               aria-label="Kirim pesan"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity disabled:opacity-40 md:h-8 md:w-8"
             >
               <SendIcon width={15} height={15} />
             </button>
           </div>
-          <p className="mt-1.5 px-1 font-mono text-xs text-muted">
+          <p className="mt-1.5 hidden px-1 font-mono text-xs text-muted md:block">
             Enter buat kirim · Shift+Enter baris baru
           </p>
         </div>
+
+        <nav
+          aria-label="Navigasi mobile"
+          className="flex shrink-0 items-stretch border-t border-line bg-canvas-elev pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <MobileTab
+            label="Room"
+            badge={Object.values(unread).reduce((sum, n) => sum + n, 0)}
+            onClick={() => setMobileRoomsOpen(true)}
+            icon={<UsersIcon width={19} height={19} />}
+          />
+          <MobileTab
+            label="Cari"
+            onClick={() => setPaletteOpen(true)}
+            icon={<SearchIcon width={19} height={19} />}
+          />
+          <MobileTab
+            label="Bikin"
+            onClick={() => setCreateOpen(true)}
+            icon={<PlusIcon width={19} height={19} />}
+          />
+          <MobileTab
+            label="Kamu"
+            onClick={() => {
+              setSettingsTab("profile");
+              setSettingsOpen(true);
+            }}
+            icon={
+              <Avatar
+                name={live.profile.name}
+                color={live.profile.color}
+                src={live.profile.avatar}
+                size="sm"
+              />
+            }
+          />
+        </nav>
       </main>
 
       <aside className="hidden w-56 shrink-0 flex-col border-l border-line bg-canvas-elev lg:flex">
@@ -1468,41 +1554,13 @@ export function LiveChat({
           <p className="px-2 pb-1 font-mono text-xs uppercase tracking-wider text-muted">
             Online · {onlineMembers.length}
           </p>
-          {onlineMembers.map((m) => (
-            <MemberRow
-              key={m.id}
-              member={m}
-              isMe={m.id === live.userId}
-              myRole={myRole}
-              menuOpen={menuFor === m.id}
-              onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
-              onDm={() => void startDm(m.id)}
-              onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
-              onKick={() => void kick(m.id)}
-              blocked={blocked.includes(m.id)}
-              onBlock={() => void toggleBlock(m.id)}
-            />
-          ))}
+          {onlineMembers.map((m) => renderMemberRow(m))}
           {otherMembers.length > 0 ? (
             <>
               <p className="px-2 pb-1 pt-4 font-mono text-xs uppercase tracking-wider text-muted">
                 Offline
               </p>
-              {otherMembers.map((m) => (
-                <MemberRow
-                  key={m.id}
-                  member={m}
-                  isMe={m.id === live.userId}
-                  myRole={myRole}
-                  menuOpen={menuFor === m.id}
-                  onMenu={() => setMenuFor(menuFor === m.id ? null : m.id)}
-                  onDm={() => void startDm(m.id)}
-                  onRole={() => void setRole(m.id, m.role === "admin" ? "member" : "admin")}
-                  onKick={() => void kick(m.id)}
-                  blocked={blocked.includes(m.id)}
-                  onBlock={() => void toggleBlock(m.id)}
-                />
-              ))}
+              {otherMembers.map((m) => renderMemberRow(m))}
             </>
           ) : null}
           <button
@@ -1751,6 +1809,161 @@ export function LiveChat({
       </AnimatePresence>
 
       <AnimatePresence>
+        {mobileRoomsOpen ? (
+          <Sheet
+            title="Room"
+            subtitle={`${live.rooms.length} room · pilih buat pindah`}
+            onClose={() => setMobileRoomsOpen(false)}
+          >
+            <div className="flex gap-2 px-1 pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileRoomsOpen(false);
+                  setCreateTab("room");
+                  setCreateOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent py-2.5 text-xs font-semibold text-accent-ink active:scale-[0.98]"
+              >
+                <PlusIcon width={14} height={14} /> Room baru
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileRoomsOpen(false);
+                  setCreateTab("dm");
+                  setCreateOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-line py-2.5 text-xs font-semibold text-muted active:scale-[0.98]"
+              >
+                <UsersIcon width={14} height={14} /> DM baru
+              </button>
+            </div>
+
+            <p className="px-2.5 pb-1 font-mono text-xs uppercase tracking-wider text-muted">
+              Ruang
+            </p>
+            <div className="[&_button]:py-3">
+              {channelRooms.map((room) => (
+                <RoomButton
+                  key={room.id}
+                  room={room}
+                  active={room.id === activeId}
+                  unread={unread[room.id] ?? 0}
+                  draft={Boolean(drafts[room.id]?.trim())}
+                  onClick={() => {
+                    selectRoom(room.id);
+                    setMobileRoomsOpen(false);
+                  }}
+                />
+              ))}
+            </div>
+
+            {dmRooms.length > 0 ? (
+              <>
+                <p className="px-2.5 pb-1 pt-4 font-mono text-xs uppercase tracking-wider text-muted">
+                  DM
+                </p>
+                <div className="[&_button]:py-3">
+                  {dmRooms.map((room) => (
+                    <RoomButton
+                      key={room.id}
+                      room={room}
+                      active={room.id === activeId}
+                      unread={unread[room.id] ?? 0}
+                      draft={Boolean(drafts[room.id]?.trim())}
+                      onClick={() => {
+                        selectRoom(room.id);
+                        setMobileRoomsOpen(false);
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </Sheet>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {mobileMembersOpen ? (
+          <Sheet
+            title="Member"
+            subtitle={`${roomMembers.length} orang di ${activeRoom.name}`}
+            onClose={() => setMobileMembersOpen(false)}
+          >
+            {myRole === "admin" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMembersOpen(false);
+                  void openInvite();
+                }}
+                className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line py-2.5 text-xs font-semibold text-muted active:scale-[0.98]"
+              >
+                <PlusIcon width={14} height={14} /> Undang member
+              </button>
+            ) : null}
+
+            {(live.joinRequestsByRoom[activeId] ?? []).length > 0 ? (
+              <div className="mb-3 rounded-xl border border-line bg-panel p-2">
+                <p className="px-1 pb-1 font-mono text-xs uppercase tracking-wider text-accent">
+                  Minta join
+                </p>
+                {(live.joinRequestsByRoom[activeId] ?? []).map((m) => (
+                  <div key={m.id} className="flex items-center gap-2 px-1 py-1.5">
+                    <Avatar name={m.name} color={m.color} src={m.avatar} size="sm" />
+                    <span className="min-w-0 flex-1 truncate text-xs">{m.name}</span>
+                    <button
+                      type="button"
+                      onClick={() => void resolveRequest(m.id, true)}
+                      aria-label={`Acc ${m.name}`}
+                      className="rounded-full bg-accent px-2.5 py-1 text-xs font-bold text-accent-ink"
+                    >
+                      acc
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void resolveRequest(m.id, false)}
+                      aria-label={`Tolak ${m.name}`}
+                      className="rounded-full bg-panel-2 px-2.5 py-1 text-xs font-bold text-muted"
+                    >
+                      tolak
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <p className="px-2 pb-1 font-mono text-xs uppercase tracking-wider text-muted">
+              Online · {onlineMembers.length}
+            </p>
+            {onlineMembers.map((m) => renderMemberRow(m))}
+            {otherMembers.length > 0 ? (
+              <>
+                <p className="px-2 pb-1 pt-4 font-mono text-xs uppercase tracking-wider text-muted">
+                  Offline
+                </p>
+                {otherMembers.map((m) => renderMemberRow(m))}
+              </>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMembersOpen(false);
+                void leaveRoom();
+              }}
+              className="mt-5 flex w-full items-center gap-2 rounded-lg px-2 py-2.5 text-xs text-muted active:bg-panel-2 active:text-danger"
+            >
+              <LogOutIcon width={13} height={13} />
+              Keluar dari room ini
+            </button>
+          </Sheet>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {settingsOpen ? (
           <ProfileSettings
             userId={live.userId}
@@ -1899,6 +2112,36 @@ function MemberRow({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function MobileTab({
+  label,
+  icon,
+  onClick,
+  badge,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+  badge?: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted transition-colors active:bg-panel-2 active:text-ink"
+    >
+      <span className="relative flex h-6 items-center justify-center">
+        {icon}
+        {badge ? (
+          <span className="absolute -right-3 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[9px] font-bold leading-none text-accent-ink">
+            {badge > 99 ? "99+" : badge}
+          </span>
+        ) : null}
+      </span>
+      {label}
+    </button>
   );
 }
 

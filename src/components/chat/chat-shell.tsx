@@ -311,12 +311,12 @@ export function MessageRow({
               <span className="text-muted">{r.count}</span>
             </button>
           ))}
-          <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+          <div className="flex items-center gap-1 opacity-100 transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100">
             <button
               type="button"
               onClick={onReply}
               aria-label={`Balas pesan ${message.author}`}
-              className="flex h-6 w-6 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink"
+              className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink md:h-6 md:w-6"
             >
               <ReplyIcon width={13} height={13} />
             </button>

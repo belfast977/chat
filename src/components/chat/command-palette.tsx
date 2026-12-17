@@ -206,7 +206,7 @@ export function CommandPalette({
       animate={{ opacity: 1 }}
       exit={reduce ? undefined : { opacity: 0 }}
       transition={{ duration: reduce ? 0 : 0.15 }}
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/55 px-3 pt-[10vh] backdrop-blur-[2px] sm:pt-[14vh]"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/55 px-0 pt-0 backdrop-blur-[2px] sm:px-3 sm:pt-[14vh]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -221,7 +221,7 @@ export function CommandPalette({
         transition={
           reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 32 }
         }
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl"
+        className="flex h-dvh w-full max-w-xl flex-col overflow-hidden rounded-none border-0 bg-panel pt-[env(safe-area-inset-top)] shadow-2xl sm:h-auto sm:rounded-2xl sm:border sm:border-line sm:pt-0"
       >
         <div className="flex items-center gap-2 border-b border-line px-4">
           <SearchIcon width={16} height={16} className="shrink-0 text-muted" />
@@ -252,9 +252,19 @@ export function CommandPalette({
             aria-controls="palette-list"
             aria-activedescendant={filtered[active]?.id}
             placeholder="Ketik aksi atau nama room..."
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+            className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted sm:h-12 sm:text-sm"
           />
-          <Kbd>esc</Kbd>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup palette"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-panel-2 hover:text-ink sm:hidden"
+          >
+            <CloseIcon width={15} height={15} />
+          </button>
+          <span className="hidden sm:inline">
+            <Kbd>esc</Kbd>
+          </span>
         </div>
 
         <div
@@ -262,7 +272,7 @@ export function CommandPalette({
           ref={listRef}
           role="listbox"
           aria-label="Hasil command palette"
-          className="max-h-[58dvh] overflow-y-auto px-2 py-2"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 sm:max-h-[58dvh] sm:flex-none"
         >
           {filtered.length === 0 ? (
             <p className="px-3 py-8 text-center text-xs text-muted">
@@ -309,10 +319,11 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-line px-4 py-2 font-mono text-[10px] text-muted">
-          <span>↑↓ pilih</span>
-          <span>↵ buka</span>
-          <span className="ml-auto">⌘K / Ctrl K</span>
+        <div className="flex items-center gap-3 border-t border-line px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] font-mono text-[10px] text-muted sm:pb-2">
+          <span className="hidden sm:inline">↑↓ pilih</span>
+          <span className="hidden sm:inline">↵ buka</span>
+          <span className="ml-auto hidden sm:inline">⌘K / Ctrl K</span>
+          <span className="sm:hidden">Ketuk hasil buat buka</span>
         </div>
       </motion.div>
     </motion.div>
